@@ -6,10 +6,20 @@ Run:
 """
 
 import math
+import os
+
+# This suite drives occupancy with manual presets, so it runs the backend
+# in preset mode with a throwaway camera token (never the real one).
+os.environ["SRACE_OCCUPANCY_MODE"] = "preset"
+os.environ["SRACE_CAMERA_TOKEN"] = "test-camera-token"
 
 from fastapi.testclient import TestClient
 
 from backend.api import app
+
+CAMERA_HEADERS = {
+    "X-SRACE-Camera-Token": "test-camera-token"
+}
 
 
 def main():
@@ -30,11 +40,12 @@ def main():
 
             return response.json()
 
-        def post(path, body=None):
+        def post(path, body=None, headers=None):
 
             response = client.post(
                 path,
-                json=body
+                json=body,
+                headers=headers
             )
 
             assert response.status_code == 200, (
@@ -52,6 +63,8 @@ def main():
         assert health["zones"] == 6
 
         assert health["appliances"] == 12
+
+        assert health["occupancy_mode"] == "preset"
 
         print("[PASS] Backend startup and PPO model")
 
@@ -188,7 +201,8 @@ def main():
                     "Z6": 0
                 },
                 "outside": 2
-            }
+            },
+            headers=CAMERA_HEADERS
         )
 
         assert result["zone_people"] == [

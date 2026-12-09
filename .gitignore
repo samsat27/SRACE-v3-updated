@@ -76,3 +76,6 @@ models/srace_v3/
 # Python test caches
 .pytest_cache/
 .coverage
+
+# Shared camera token (vision service <-> backend), never commit
+.srace_camera_token

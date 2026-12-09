@@ -1,17 +1,38 @@
 ﻿"""
 SRACE-v3 FastAPI simulation backend.
 
-Run:
-    python -m uvicorn backend.api:app --port 8000
+Run (blind mode, the default):
+    python -m uvicorn backend.api:app --host 127.0.0.1 --port 8000
+
+Run in preset mode (keyboard / manual occupancy allowed):
+    $env:SRACE_OCCUPANCY_MODE = "preset"
+    python -m uvicorn backend.api:app --host 127.0.0.1 --port 8000
+  or
+    python -m backend.api --occupancy-mode preset
+
+Occupancy modes:
+    blind   POST /set_occupancy is refused (403). Occupancy reaches the
+            controller only through POST /camera_occupancy, which needs
+            the shared camera token (header X-SRACE-Camera-Token).
+    preset  POST /set_occupancy works as before (manual presets).
+
+Camera token: env var SRACE_CAMERA_TOKEN, else the untracked file
+.srace_camera_token in the repo root. If neither exists, a random token
+is generated and written to that file at startup.
 """
 
 import json
+import os
+import secrets
+
+from pathlib import Path
 
 from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import (
     FastAPI,
+    Header,
     HTTPException
 )
 
@@ -32,10 +53,98 @@ from backend.control_service import (
 )
 
 
+OCCUPANCY_MODES = ("blind", "preset")
+
+OCCUPANCY_MODE_ENV = "SRACE_OCCUPANCY_MODE"
+
+CAMERA_TOKEN_ENV = "SRACE_CAMERA_TOKEN"
+
+CAMERA_TOKEN_HEADER = "X-SRACE-Camera-Token"
+
+CAMERA_TOKEN_FILE = (
+    Path(__file__).resolve().parent.parent
+    / ".srace_camera_token"
+)
+
+
+def resolve_occupancy_mode():
+
+    # Blind unless preset is requested explicitly.
+    value = os.environ.get(
+        OCCUPANCY_MODE_ENV, ""
+    ).strip().lower()
+
+    if value == "":
+        return "blind"
+
+    if value not in OCCUPANCY_MODES:
+
+        raise RuntimeError(
+            f"{OCCUPANCY_MODE_ENV}={value!r} is invalid; "
+            f"use one of {OCCUPANCY_MODES}"
+        )
+
+    return value
+
+
+def load_camera_token():
+
+    token = os.environ.get(
+        CAMERA_TOKEN_ENV, ""
+    ).strip()
+
+    if token:
+        return token, "env " + CAMERA_TOKEN_ENV
+
+    if CAMERA_TOKEN_FILE.is_file():
+
+        token = CAMERA_TOKEN_FILE.read_text(
+            encoding="utf-8"
+        ).strip()
+
+        if token:
+            return token, "file " + CAMERA_TOKEN_FILE.name
+
+    token = secrets.token_urlsafe(32)
+
+    CAMERA_TOKEN_FILE.write_text(
+        token + "\n",
+        encoding="utf-8"
+    )
+
+    return token, "generated file " + CAMERA_TOKEN_FILE.name
+
+
 @asynccontextmanager
 async def lifespan(app):
 
+    app.state.occupancy_mode = (
+        resolve_occupancy_mode()
+    )
+
+    (
+        app.state.camera_token,
+        token_source
+    ) = load_camera_token()
+
     app.state.service = ControlService()
+
+    banner = (
+        "BLIND MODE - occupancy only from camera "
+        "(POST /set_occupancy disabled)"
+        if app.state.occupancy_mode == "blind"
+        else
+        "PRESET MODE - manual occupancy enabled "
+        "(POST /set_occupancy allowed)"
+    )
+
+    print("=" * 70)
+    print(f"[SRACE-v3] Occupancy mode: {banner}")
+    print(
+        f"[SRACE-v3] Camera token loaded from "
+        f"{token_source}"
+    )
+    print("=" * 70)
 
     print(
         "[SRACE-v3] Backend initialized"
@@ -72,6 +181,19 @@ app.add_middleware(
 def service():
 
     return app.state.service
+
+
+def occupancy_mode():
+
+    return app.state.occupancy_mode
+
+
+def with_mode(state):
+
+    return {
+        **state,
+        "occupancy_mode": occupancy_mode()
+    }
 
 
 class OccupancyRequest(BaseModel):
@@ -130,6 +252,7 @@ def health():
         "model_loaded": True,
         "mode": service().mode,
         "available_modes": list(MODES),
+        "occupancy_mode": occupancy_mode(),
         "zones": service().env.n_zones,
         "appliances":
             service().env.n_appliances,
@@ -140,7 +263,7 @@ def health():
 @app.get("/room_state")
 def room_state():
 
-    return service().state()
+    return with_mode(service().state())
 
 
 @app.get("/config")
@@ -159,6 +282,20 @@ def set_occupancy(
     request: OccupancyRequest
 ):
 
+    if occupancy_mode() != "preset":
+
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Blind mode: manual occupancy is "
+                "disabled. Occupancy comes only from "
+                "the camera via /camera_occupancy. "
+                "Restart the backend with "
+                f"{OCCUPANCY_MODE_ENV}=preset to use "
+                "presets."
+            )
+        )
+
     try:
 
         return service().set_occupancy(
@@ -175,8 +312,27 @@ def set_occupancy(
 
 @app.post("/camera_occupancy")
 def camera_occupancy(
-    request: CameraOccupancyRequest
+    request: CameraOccupancyRequest,
+    x_srace_camera_token: str | None = Header(
+        default=None
+    )
 ):
+
+    if (
+        not x_srace_camera_token
+        or not secrets.compare_digest(
+            x_srace_camera_token.encode(),
+            app.state.camera_token.encode()
+        )
+    ):
+
+        raise HTTPException(
+            status_code=401,
+            detail=(
+                "Missing or invalid camera token "
+                f"(header {CAMERA_TOKEN_HEADER})"
+            )
+        )
 
     try:
 
@@ -213,7 +369,7 @@ def set_mode(request: ModeRequest):
 @app.post("/step")
 def step():
 
-    return service().step()
+    return with_mode(service().step())
 
 
 @app.post("/reset")
@@ -326,3 +482,43 @@ def camera_status():
         "input_endpoint":
             "/camera_occupancy"
     }
+
+
+if __name__ == "__main__":
+
+    import argparse
+
+    import uvicorn
+
+    parser = argparse.ArgumentParser(
+        description="SRACE-v3 backend"
+    )
+
+    parser.add_argument(
+        "--occupancy-mode",
+        choices=OCCUPANCY_MODES,
+        default="blind"
+    )
+
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1"
+    )
+
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000
+    )
+
+    args = parser.parse_args()
+
+    os.environ[OCCUPANCY_MODE_ENV] = (
+        args.occupancy_mode
+    )
+
+    uvicorn.run(
+        "backend.api:app",
+        host=args.host,
+        port=args.port
+    )
