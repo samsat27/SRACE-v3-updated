@@ -50,6 +50,8 @@ namespace SRACE.Environment
         private Texture2D barFillTex;
         private Texture2D tempBarTex;
         private Texture2D co2BarTex;
+        private Texture2D sidebarTex;
+        private GUIStyle sidebarStyle;
 
         private void Update()
         {
@@ -58,6 +60,9 @@ namespace SRACE.Environment
             displaySaved = Mathf.Lerp(displaySaved, savedPct, Time.deltaTime * 8f);
             displayTemp = Mathf.Lerp(displayTemp, avgTemp, Time.deltaTime * 4f);
             displayCO2 = Mathf.Lerp(displayCO2, avgCO2, Time.deltaTime * 4f);
+
+            // Keep the room view left of the HUD sidebar.
+            HudLayout.ApplyViewport(Camera.main);
         }
 
         /// <summary>Update the HUD with new power and environment data.</summary>
@@ -90,6 +95,11 @@ namespace SRACE.Environment
             panelStyle = new GUIStyle();
             panelStyle.normal.background = panelTex;
 
+            // Opaque sidebar background (the camera does not render there)
+            sidebarTex = MakeTex(2, 2, new Color(0.08f, 0.09f, 0.11f, 1f));
+            sidebarStyle = new GUIStyle();
+            sidebarStyle.normal.background = sidebarTex;
+
             // Title
             titleStyle = new GUIStyle(GUI.skin.label);
             titleStyle.fontSize = 13;
@@ -98,13 +108,13 @@ namespace SRACE.Environment
 
             // Power value
             powerStyle = new GUIStyle(GUI.skin.label);
-            powerStyle.fontSize = 26;
+            powerStyle.fontSize = 22;
             powerStyle.fontStyle = FontStyle.Bold;
             powerStyle.normal.textColor = Color.white;
 
             // Saved %
             savedStyle = new GUIStyle(GUI.skin.label);
-            savedStyle.fontSize = 16;
+            savedStyle.fontSize = 14;
             savedStyle.fontStyle = FontStyle.Bold;
             savedStyle.alignment = TextAnchor.MiddleRight;
 
@@ -145,19 +155,26 @@ namespace SRACE.Environment
         {
             if (!stylesBuilt) BuildStyles();
 
-            float x = 16f, y = 16f;
-            float w = 400f;
-            float h = 210f; // taller to fit temp + CO₂
-            if (totalProjectors > 0) h += 20f;
+            // Drawn behind the API status panel (higher depth = further back).
+            GUI.depth = 10;
+
+            // Sidebar background, right of the room viewport.
+            GUI.Box(HudLayout.SidebarRect, GUIContent.none, sidebarStyle);
+
+            Rect panel = HudLayout.PowerPanelRect;
+            float x = panel.x, y = panel.y;
+            float w = panel.width;
+            float iw = w - 24f; // inner width
+            float h = panel.height;
 
             // Panel
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, panelStyle);
 
             // Scenario label
-            GUI.Label(new Rect(x + 12, y + 8, 376, 20), scenarioName, titleStyle);
+            GUI.Label(new Rect(x + 12, y + 8, iw, 20), scenarioName, titleStyle);
 
             // Power value
-            GUI.Label(new Rect(x + 12, y + 30, 200, 36),
+            GUI.Label(new Rect(x + 12, y + 30, iw * 0.62f, 36),
                 $"{displayPower:F0}W / {maxPower:F0}W", powerStyle);
 
             // Saved %
@@ -165,11 +182,11 @@ namespace SRACE.Environment
             savedStyle.normal.textColor = displaySaved > 50f
                 ? new Color(0.25f, 0.85f, 0.35f)
                 : new Color(0.97f, 0.55f, 0.13f);
-            GUI.Label(new Rect(x + 240, y + 36, 148, 28),
+            GUI.Label(new Rect(x + 12 + iw * 0.62f, y + 36, iw * 0.38f, 28),
                 $"{displaySaved:F1}% saved", savedStyle);
 
             // Power bar
-            float barX = x + 12, barY = y + 72, barW = 376, barH = 8;
+            float barX = x + 12, barY = y + 72, barW = iw, barH = 8;
             GUI.Box(new Rect(barX, barY, barW, barH), GUIContent.none, barBgStyle);
 
             // Bar fill color
@@ -184,7 +201,7 @@ namespace SRACE.Environment
                 GUI.Box(new Rect(barX, barY, fillW, barH), GUIContent.none, barFillStyle);
 
             // Details line 1: Fans and Lights
-            GUI.Label(new Rect(x + 12, y + 88, 376, 20),
+            GUI.Label(new Rect(x + 12, y + 88, iw, 20),
                 $"Fans: {fansOn}/{totalFans}   Lights: {lightsOn}/{totalLights}   People: {totalPeople}",
                 detailStyle);
 
@@ -193,7 +210,7 @@ namespace SRACE.Environment
             // Details line 2: Projectors (only if room has them)
             if (totalProjectors > 0)
             {
-                GUI.Label(new Rect(x + 12, detailY, 376, 20),
+                GUI.Label(new Rect(x + 12, detailY, iw, 20),
                     $"Projectors: {projectorsOn}/{totalProjectors}",
                     detailStyle);
                 detailY += 20f;
@@ -209,7 +226,7 @@ namespace SRACE.Environment
             else tempColor = new Color(0.97f, 0.32f, 0.29f);
 
             tempStyle.normal.textColor = tempColor;
-            GUI.Label(new Rect(x + 12, tempY, 180, 22), $"🌡 {displayTemp:F1}°C", tempStyle);
+            GUI.Label(new Rect(x + 12, tempY, iw, 22), $"🌡 {displayTemp:F1}°C", tempStyle);
 
             // Temp bar (15-45°C range)
             float tempBarY = tempY + 22f;
@@ -233,7 +250,7 @@ namespace SRACE.Environment
             else co2Color = new Color(0.97f, 0.32f, 0.29f);
 
             co2Style.normal.textColor = co2Color;
-            GUI.Label(new Rect(x + 12, co2Y, 180, 22), $"🌬 {displayCO2:F0} ppm CO₂", co2Style);
+            GUI.Label(new Rect(x + 12, co2Y, iw, 22), $"🌬 {displayCO2:F0} ppm CO₂", co2Style);
 
             // CO₂ bar (400-2000 ppm range)
             float co2BarY = co2Y + 22f;
@@ -273,6 +290,7 @@ namespace SRACE.Environment
             if (barFillTex != null) Destroy(barFillTex);
             if (tempBarTex != null) Destroy(tempBarTex);
             if (co2BarTex != null) Destroy(co2BarTex);
+            if (sidebarTex != null) Destroy(sidebarTex);
         }
     }
 }

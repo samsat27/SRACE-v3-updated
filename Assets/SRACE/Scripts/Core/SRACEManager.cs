@@ -3,6 +3,34 @@ using SRACE.Environment;
 
 namespace SRACE.Core
 {
+    /// <summary>
+    /// Exactly what ApplyApiState last pushed into the scene, for the
+    /// on-demand HUD dump (key H). Arrays are indexed by backend zone index
+    /// (ZoneLayout.ZoneOrder); fan/light arrays follow config.fans/lights.
+    /// </summary>
+    [System.Serializable]
+    public class AppliedHudState
+    {
+        public string applied_at_utc;
+        public string[] zone_order;
+        public int[] zone_occupancy;
+        public bool[] zone_covered;
+        public string[] fan_ids;
+        public bool[] fans_applied;
+        public bool[] fan_objects_active;
+        public string[] light_ids;
+        public bool[] lights_applied;
+        public bool[] light_objects_active;
+        public int fans_on;
+        public int lights_on;
+        public int total_people;
+        public float total_power_watts;
+        public float power_saved_pct;
+        public float avg_temp;
+        public float avg_co2;
+        public string solver;
+    }
+
     public class SRACEManager : MonoBehaviour
     {
         // The room is always loaded from Resources/classroom_real
@@ -25,6 +53,9 @@ namespace SRACE.Core
         public ZoneHeatmap Heatmap => heatmap;
 
         public bool IsReady { get; private set; }
+
+        /// <summary>Snapshot of the last ApplyApiState call (null before the first).</summary>
+        public AppliedHudState LastApplied { get; private set; }
 
         /// <summary>Result of the 6/6/6 self-check run at startup.</summary>
         public bool SelfCheckPassed { get; private set; }
@@ -320,6 +351,41 @@ namespace SRACE.Core
                 avgCO2,
                 solver
             );
+
+            var fanIds = new string[6];
+            var lightIds = new string[6];
+            var fanActive = new bool[6];
+            var lightActive = new bool[6];
+
+            for (int i = 0; i < 6; i++)
+            {
+                fanIds[i] = config.fans[i].id;
+                lightIds[i] = config.lights[i].id;
+                fanActive[i] = fanObjects[i].isActive;
+                lightActive[i] = lightObjects[i].isActive;
+            }
+
+            LastApplied = new AppliedHudState
+            {
+                applied_at_utc = System.DateTime.UtcNow.ToString("o"),
+                zone_order = (string[])ZoneLayout.ZoneOrder.Clone(),
+                zone_occupancy = (int[])occupancy.Clone(),
+                zone_covered = (bool[])coveredZones.Clone(),
+                fan_ids = fanIds,
+                fans_applied = (bool[])fanStates.Clone(),
+                fan_objects_active = fanActive,
+                light_ids = lightIds,
+                lights_applied = (bool[])lightStates.Clone(),
+                light_objects_active = lightActive,
+                fans_on = fansOn,
+                lights_on = lightsOn,
+                total_people = people,
+                total_power_watts = totalPowerW,
+                power_saved_pct = powerSavedPct,
+                avg_temp = avgTemp,
+                avg_co2 = avgCO2,
+                solver = solver
+            };
         }
     }
 }

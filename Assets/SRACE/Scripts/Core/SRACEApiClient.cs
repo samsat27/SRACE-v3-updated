@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
+using SRACE.Environment;
 
 namespace SRACE.Core
 {
@@ -47,6 +49,17 @@ namespace SRACE.Core
 
         private ApiRoomState latestState;
 
+        // Occupancy mode as reported by the backend (/room_state).
+        // Unity never sets it. Until the backend has said "preset",
+        // the keyboard presets stay disabled.
+        private string occupancyMode;
+
+        private Vector2 statusScroll;
+
+        public string OccupancyMode => occupancyMode;
+
+        public bool PresetsAllowed => occupancyMode == "preset";
+
         // ==========================================
         // API DATA MODELS
         // ==========================================
@@ -80,6 +93,7 @@ namespace SRACE.Core
             public bool ventilation_warning;
 
             public string occupancy_source;
+            public string occupancy_mode;
             public int outside_detections;
             public bool occupancy_pending;
             public bool out_of_training_range;
@@ -157,6 +171,18 @@ namespace SRACE.Core
         }
 
         [Serializable]
+        private class HudDumpRecord
+        {
+            public string dumped_at_utc;
+            public int backend_step;
+            public string occupancy_mode;
+            public string occupancy_source;
+            public string backend_solver;
+            public float backend_total_power_watts;
+            public AppliedHudState applied;
+        }
+
+        [Serializable]
         private class OccupancyRequest
         {
             public int[] zone_people;
@@ -223,26 +249,10 @@ namespace SRACE.Core
             if (manager == null || !manager.IsReady)
                 return;
 
-            if (Input.GetKeyDown(KeyCode.Alpha1))
-            {
-                SendOccupancy(new int[] {0,0,0,0,0,0});
-            }
-            else if (Input.GetKeyDown(KeyCode.Alpha2))
-            {
-                SendOccupancy(new int[] {0,0,0,0,1,0});
-            }
-            else if (Input.GetKeyDown(KeyCode.Alpha3))
-            {
-                SendOccupancy(new int[] {0,0,3,3,0,0});
-            }
-            else if (Input.GetKeyDown(KeyCode.Alpha4))
-            {
-                SendOccupancy(new int[] {4,4,4,4,4,4});
-            }
-            else if (Input.GetKeyDown(KeyCode.Alpha5))
-            {
-                SendOccupancy(new int[] {5,5,0,0,0,0});
-            }
+            HandlePresetKeys();
+
+            if (Input.GetKeyDown(KeyCode.H))
+                DumpAppliedState();
 
             if (Input.GetKeyDown(KeyCode.M))
             {
@@ -278,8 +288,48 @@ namespace SRACE.Core
             }
         }
 
+        private static readonly int[][] Presets =
+        {
+            new int[] {0,0,0,0,0,0},   // 1 Empty
+            new int[] {0,0,0,0,1,0},   // 2 Single
+            new int[] {0,0,3,3,0,0},   // 3 Cluster
+            new int[] {4,4,4,4,4,4},   // 4 Full
+            new int[] {5,5,0,0,0,0}    // 5 Front row
+        };
+
+        private void HandlePresetKeys()
+        {
+            for (int k = 0; k < Presets.Length; k++)
+            {
+                if (!Input.GetKeyDown(KeyCode.Alpha1 + k))
+                    continue;
+
+                if (!PresetsAllowed)
+                {
+                    Debug.Log(
+                        "[SRACE-v3] Key " + (k + 1) +
+                        " ignored: occupancy mode is " +
+                        (occupancyMode ?? "unknown") +
+                        " (presets need a backend in preset mode)."
+                    );
+                    return;
+                }
+
+                SendOccupancy(Presets[k]);
+                return;
+            }
+        }
+
         public void SendOccupancy(int[] zonePeople)
         {
+            if (!PresetsAllowed)
+            {
+                Debug.LogWarning(
+                    "[SRACE-v3] Manual occupancy refused: backend is not in preset mode."
+                );
+                return;
+            }
+
             if (zonePeople == null || zonePeople.Length != 6)
             {
                 Debug.LogError("[SRACE-v3] Expected six occupancy values.");
@@ -358,6 +408,10 @@ namespace SRACE.Core
                 {
                     int[] occupancy = pendingOccupancy;
                     pendingOccupancy = null;
+
+                    // The backend may have restarted in blind mode since the key press.
+                    if (!PresetsAllowed)
+                        continue;
 
                     string body = JsonUtility.ToJson(
                         new OccupancyRequest
@@ -444,6 +498,22 @@ namespace SRACE.Core
                 request.timeout = 5;
 
                 yield return request.SendWebRequest();
+
+                if (request.result ==
+                    UnityWebRequest.Result.ProtocolError)
+                {
+                    // The backend answered (e.g. 403/422): still connected.
+                    errorCount++;
+
+                    Debug.LogWarning(
+                        "[SRACE-v3] " + method + " /" +
+                        endpoint + " rejected: HTTP " +
+                        request.responseCode + " " +
+                        request.downloadHandler.text
+                    );
+
+                    yield break;
+                }
 
                 if (request.result !=
                     UnityWebRequest.Result.Success)
@@ -641,6 +711,23 @@ namespace SRACE.Core
 
             latestState = state;
 
+            string previousMode = occupancyMode;
+
+            occupancyMode = string.IsNullOrEmpty(state.occupancy_mode)
+                ? null
+                : state.occupancy_mode;
+
+            if (occupancyMode != previousMode)
+            {
+                Debug.Log(
+                    "[SRACE-v3] Backend occupancy mode: " +
+                    (occupancyMode ?? "unknown (presets disabled)")
+                );
+
+                if (!PresetsAllowed)
+                    pendingOccupancy = null;
+            }
+
             int confirmedMode = Array.IndexOf(
                 modes, state.requested_mode
             );
@@ -690,19 +777,129 @@ namespace SRACE.Core
                 : "CONNECTED - PAUSED";
         }
 
+        // ==========================================
+        // HUD DUMP (key H)
+        // ==========================================
+
+        /// <summary>Folder for HUD dumps: <project>/Logs/srace_hud (not runs/eval).</summary>
+        public static string HudDumpDirectory =>
+            Path.GetFullPath(
+                Path.Combine(Application.dataPath, "..", "Logs", "srace_hud")
+            );
+
+        public void DumpAppliedState()
+        {
+            var applied = manager != null ? manager.LastApplied : null;
+
+            if (applied == null || latestState == null)
+            {
+                Debug.LogWarning(
+                    "[SRACE-v3] HUD dump: nothing applied yet."
+                );
+                return;
+            }
+
+            var record = new HudDumpRecord
+            {
+                dumped_at_utc = DateTime.UtcNow.ToString("o"),
+                backend_step = latestState.metrics.steps,
+                occupancy_mode = occupancyMode ?? "unknown",
+                occupancy_source = latestState.occupancy_source,
+                backend_solver = latestState.solver,
+                backend_total_power_watts = latestState.total_power_watts,
+                applied = applied
+            };
+
+            try
+            {
+                string dir = HudDumpDirectory;
+
+                Directory.CreateDirectory(dir);
+
+                File.AppendAllText(
+                    Path.Combine(dir, "hud_applied.jsonl"),
+                    JsonUtility.ToJson(record) + "\n"
+                );
+
+                string latest = Path.Combine(dir, "hud_applied_latest.json");
+
+                File.WriteAllText(latest, JsonUtility.ToJson(record, true));
+
+                Debug.Log(
+                    "[SRACE-v3] HUD dump (step " + record.backend_step +
+                    ", " + applied.total_people + " people, " +
+                    applied.total_power_watts.ToString("F0") + " W) -> " +
+                    latest
+                );
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[SRACE-v3] HUD dump failed: " + ex.Message);
+            }
+        }
+
+        private void DrawModeBanner()
+        {
+            string text;
+            Color color;
+
+            if (occupancyMode == "blind")
+            {
+                text = "BLIND MODE \u2013 occupancy from camera";
+                color = new Color(0.35f, 0.75f, 1f);
+            }
+            else if (occupancyMode == "preset")
+            {
+                text = "PRESET MODE";
+                color = new Color(1f, 0.75f, 0.25f);
+            }
+            else
+            {
+                text = "MODE UNKNOWN \u2013 presets disabled";
+                color = new Color(1f, 0.45f, 0.45f);
+            }
+
+            var style = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
+            };
+
+            style.normal.textColor = Color.black;
+
+            Color oldBg = GUI.backgroundColor;
+            Color oldColor = GUI.color;
+
+            GUI.backgroundColor = color;
+            GUI.color = Color.white;
+
+            // Solid fill so the banner colour is unmistakable.
+            Rect r = GUILayoutUtility.GetRect(
+                new GUIContent(text), style, GUILayout.Height(30f)
+            );
+
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, color, 0f, 0f);
+            GUI.Label(r, text, style);
+
+            GUI.backgroundColor = oldBg;
+            GUI.color = oldColor;
+        }
+
         private void OnGUI()
         {
-            float width = 340f;
+            // Drawn on top of PowerHUD's sidebar background.
+            GUI.depth = 0;
 
             GUILayout.BeginArea(
-                new Rect(
-                    Mathf.Max(10f, Screen.width - width - 15f),
-                    15f,
-                    width,
-                    Screen.height - 30f
-                ),
+                HudLayout.StatusPanelRect,
                 GUI.skin.box
             );
+
+            DrawModeBanner();
+
+            statusScroll = GUILayout.BeginScrollView(statusScroll);
 
             GUILayout.Label("SRACE-v3 | SIMULATION");
 
@@ -850,10 +1047,23 @@ namespace SRACE.Core
             GUILayout.Space(8);
 
             GUILayout.Label("KEYBOARD CONTROLS");
-            GUILayout.Label("1 Empty | 2 Single | 3 Cluster");
-            GUILayout.Label("4 Full | 5 Front row");
+
+            if (PresetsAllowed)
+            {
+                GUILayout.Label("1 Empty | 2 Single | 3 Cluster");
+                GUILayout.Label("4 Full | 5 Front row");
+            }
+            else
+            {
+                GUILayout.Label("1-5 presets: disabled (" +
+                                (occupancyMode ?? "mode unknown") + ")");
+            }
+
             GUILayout.Label("M Controller | R Reset");
             GUILayout.Label("Space Step | T Pause / Resume");
+            GUILayout.Label("H Dump applied HUD state");
+
+            GUILayout.EndScrollView();
 
             GUILayout.EndArea();
         }

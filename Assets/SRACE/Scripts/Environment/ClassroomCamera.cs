@@ -43,7 +43,10 @@ namespace SRACE.Environment
         private void HandleInput()
         {
             // Right mouse button to orbit
-            if (Input.GetMouseButtonDown(1))
+            // Ignore clicks / scrolling over the HUD sidebar.
+            bool overHud = HudLayout.MouseOverSidebar;
+
+            if (Input.GetMouseButtonDown(1) && !overHud)
                 isDragging = true;
             if (Input.GetMouseButtonUp(1))
                 isDragging = false;
@@ -57,7 +60,7 @@ namespace SRACE.Environment
 
             // Scroll to zoom
             float scroll = Input.GetAxis("Mouse ScrollWheel");
-            if (Mathf.Abs(scroll) > 0.001f)
+            if (Mathf.Abs(scroll) > 0.001f && !overHud)
             {
                 distance -= scroll * zoomSpeed * distance; // proportional zoom
                 distance = Mathf.Clamp(distance, minDistance, maxDistance);
