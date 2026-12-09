@@ -26,6 +26,9 @@ namespace SRACE.Core
 
         public bool IsReady { get; private set; }
 
+        /// <summary>Result of the 6/6/6 self-check run at startup.</summary>
+        public bool SelfCheckPassed { get; private set; }
+
         private void Start()
         {
             var asset = Resources.Load<TextAsset>("classroom_real");
@@ -62,9 +65,72 @@ namespace SRACE.Core
 
             config.PrintSummary();
 
+            RunSelfCheck();
+
             Debug.Log("[SRACE-v3] Digital twin initialized.");
             Debug.Log("[SRACE-v3] Python is authoritative for all physics and decisions.");
         }
+
+        private void RunSelfCheck()
+        {
+            var errors = TwinSelfCheck.CheckScene(
+                config, fanObjects, lightObjects, heatmap
+            );
+
+            SelfCheckPassed = errors.Count == 0;
+
+            Debug.Log(TwinSelfCheck.DescribeLayout(config));
+
+            if (SelfCheckPassed)
+            {
+                Debug.Log(
+                    "[SRACE-v3] Self-check PASS: 6 zones, 6 fans, 6 lights, " +
+                    "6 heatmap cells, 1 manager, 1 API client."
+                );
+            }
+            else
+            {
+                foreach (var error in errors)
+                    Debug.LogError("[SRACE-v3] Self-check: " + error);
+
+                Debug.LogError(
+                    "[SRACE-v3] Self-check FAILED with " + errors.Count + " error(s)."
+                );
+            }
+        }
+
+#if UNITY_EDITOR
+        // Scene-view only: zone outlines and labels. Gizmos are never
+        // rendered into Game view captures or camera RenderTextures.
+        private void OnDrawGizmos()
+        {
+            if (config == null || roomRoot == null)
+                return;
+
+            var origin = roomRoot.transform;
+
+            Gizmos.color = Color.yellow;
+
+            for (int i = 0; i < config.zones.Count && i < ZoneLayout.ZoneOrder.Length; i++)
+            {
+                var z = config.zones[i];
+
+                Vector3 centre = origin.TransformPoint(
+                    new Vector3(z.cx, 0.02f, z.cy)
+                );
+
+                Gizmos.DrawWireCube(
+                    centre,
+                    new Vector3(z.xMax - z.xMin, 0.01f, z.yMax - z.yMin)
+                );
+
+                UnityEditor.Handles.Label(
+                    centre + Vector3.up * 0.1f,
+                    ZoneLayout.ZoneOrder[i] + " (index " + i + ")"
+                );
+            }
+        }
+#endif
 
         private void SpawnFans()
         {

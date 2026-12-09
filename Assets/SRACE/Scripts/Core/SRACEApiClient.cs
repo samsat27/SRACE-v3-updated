@@ -28,10 +28,7 @@ namespace SRACE.Core
             "stable_hybrid_ppo"
         };
 
-        private readonly string[] zoneOrder =
-        {
-            "Z3", "Z6", "Z2", "Z5", "Z1", "Z4"
-        };
+        private readonly string[] zoneOrder = ZoneLayout.ZoneOrder;
 
         private int modeIndex = 4;
 
