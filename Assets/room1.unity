@@ -149,7 +149,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 68996100d365a588a87be987f2ba4632, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SRACE.Core.SRACEManager
-  roomConfigAsset: {fileID: 4900000, guid: b04b4b48a565acadeb542475493041dd, type: 3}
 --- !u!4 &345453564
 Transform:
   m_ObjectHideFlags: 0
@@ -177,11 +176,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 63861844d9fb78e57b2b63522b0e8b32, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SRACE.Core.SRACEApiClient
-  apiBaseUrl: http://localhost:8000
+  apiBaseUrl: http://127.0.0.1:8000
   pollInterval: 5
   manager: {fileID: 0}
   pollingEnabled: 1
-  usePPO: 0
 --- !u!1 &696338687
 GameObject:
   m_ObjectHideFlags: 0

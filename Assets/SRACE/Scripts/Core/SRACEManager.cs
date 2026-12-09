@@ -5,8 +5,8 @@ namespace SRACE.Core
 {
     public class SRACEManager : MonoBehaviour
     {
-        [Header("Configuration")]
-        public TextAsset roomConfigAsset;
+        // The room is always loaded from Resources/classroom_real
+        // (identical to config/classroom_real.json used by the backend).
 
         private RoomConfig config;
         private GameObject roomRoot;
