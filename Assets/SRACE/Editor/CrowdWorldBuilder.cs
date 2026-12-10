@@ -545,6 +545,9 @@ namespace SRACE.EditorTools
             if (scheduler == null)
                 scheduler = go.AddComponent<CrowdScheduler>();
 
+            if (go.GetComponent<GroundTruthLogger>() == null)
+                go.AddComponent<GroundTruthLogger>();
+
             // Keep the user's scenario choice and seed; refresh everything else.
             scheduler.scenarios = FindScenarioAssets();
             scheduler.scenarioIndex = Mathf.Clamp(scheduler.scenarioIndex, 0, Mathf.Max(0, scheduler.scenarios.Length - 1));

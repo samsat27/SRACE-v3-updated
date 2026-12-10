@@ -805,7 +805,7 @@ namespace SRACE.Core
         // HUD DUMP (key H)
         // ==========================================
 
-        /// <summary>Folder for HUD dumps: <project>/Logs/srace_hud (not runs/eval).</summary>
+        /// <summary>Folder for HUD dumps: <project>/Logs/srace_hud, kept apart from evaluation logs.</summary>
         public static string HudDumpDirectory =>
             Path.GetFullPath(
                 Path.Combine(Application.dataPath, "..", "Logs", "srace_hud")

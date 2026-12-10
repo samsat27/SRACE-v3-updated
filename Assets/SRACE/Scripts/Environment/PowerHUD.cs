@@ -170,7 +170,7 @@ namespace SRACE.Environment
             // Panel
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, panelStyle);
 
-            // Scenario label
+            // Title label (controller / solver name)
             GUI.Label(new Rect(x + 12, y + 8, iw, 20), scenarioName, titleStyle);
 
             // Power value

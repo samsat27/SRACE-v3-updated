@@ -70,6 +70,12 @@ namespace SRACE.EditorTools
             if (s.GetComponent<SRACEApiClient>() != null || s.GetComponent<SRACEManager>() != null)
                 errors.Add("Crowd: CrowdScheduler shares a GameObject with the API client/manager.");
 
+            if (s.GetComponent<GroundTruthLogger>() == null)
+                errors.Add("Crowd: CrowdSimulation has no GroundTruthLogger.");
+
+            if (Object.FindObjectsByType<GroundTruthLogger>(FindObjectsSortMode.None).Length != 1)
+                errors.Add("Crowd: expected exactly one GroundTruthLogger in room1.");
+
             var names = (s.scenarios ?? new TextAsset[0]).Where(t => t != null).Select(t => t.name).ToArray();
 
             foreach (var demo in DemoScenarios)
