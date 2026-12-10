@@ -133,13 +133,15 @@ class HomographyZoneMapper:
     def is_calibrated(self) -> bool:
         return self.H is not None
 
-    def calibrate_from_points(self, pixel_corners: list[tuple[float, float]]):
+    def calibrate_from_points(self, pixel_corners: list[tuple[float, float]],
+                              verbose: bool = True):
         """
         Set the homography from 4 pixel corner coordinates.
 
         Args:
             pixel_corners: List of 4 (px, py) tuples in order:
                            TL, TR, BR, BL of the room floor.
+            verbose: print a confirmation line (off for services).
         """
         if len(pixel_corners) != 4:
             raise ValueError(f"Need exactly 4 calibration points, got {len(pixel_corners)}")
@@ -150,7 +152,8 @@ class HomographyZoneMapper:
         if self.H is None:
             raise RuntimeError("Homography computation failed — points may be collinear")
 
-        print(f"✓ Homography calibrated from 4 points")
+        if verbose:
+            print("Homography calibrated from 4 points")
 
     def calibrate_interactive(self, frame: np.ndarray, cap=None,
                                window_name: str = "SRACE Calibration"):
