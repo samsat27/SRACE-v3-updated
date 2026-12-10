@@ -126,7 +126,7 @@ namespace SRACE.EditorTools
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.PrefabPath);
 
             if (prefab == null)
-                errors.Add("Characters: StudentAgent prefab missing (run SRACE > Refresh Characters).");
+                errors.Add("Characters: StudentAgent prefab missing (run SRACE > Rebuild Characters).");
             else if (prefab.GetComponent<StudentAgent>() == null ||
                      prefab.GetComponent<NavMeshAgent>() == null ||
                      prefab.transform.Find("Placeholder") == null)
@@ -136,7 +136,7 @@ namespace SRACE.EditorTools
 
             if (registry == null)
             {
-                errors.Add("Characters: registry missing (run SRACE > Refresh Characters).");
+                errors.Add("Characters: registry missing (run SRACE > Rebuild Characters).");
                 return;
             }
 
@@ -162,6 +162,22 @@ namespace SRACE.EditorTools
                 var importer = AssetImporter.GetAtPath(p) as ModelImporter;
                 if (importer == null || importer.animationType != ModelImporterAnimationType.Human)
                     errors.Add("Characters: " + p + " is not rigged as Humanoid.");
+
+                // Textured, opaque/cutout Standard materials (not the untextured import).
+                var mats = CharacterMaterials.Materials(p);
+
+                if (mats.Count == 0)
+                    errors.Add("Characters: " + p + " has no materials.");
+
+                foreach (var m in mats)
+                {
+                    if (m.shader == null || m.shader.name != "Standard")
+                        errors.Add($"Characters: {p} material {m.name} is not Standard.");
+                    else if (m.mainTexture == null)
+                        errors.Add($"Characters: {p} material {m.name} has no albedo texture.");
+                    else if (m.GetFloat("_Mode") > 1.5f)
+                        errors.Add($"Characters: {p} material {m.name} is transparent.");
+                }
             }
 
             Debug.Log($"[SRACE-v3] Characters: set A {a.Count}, set B {b.Count}, " +

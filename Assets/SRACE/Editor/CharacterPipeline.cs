@@ -1,8 +1,8 @@
 // CharacterPipeline.cs: character registry, student Animator controller and
 // StudentAgent prefab.
 //
-// Menu  SRACE > Refresh Characters
-// Batch -executeMethod SRACE.EditorTools.CharacterPipeline.SetupAll
+// Menu  SRACE > Rebuild Characters
+// Batch -executeMethod SRACE.EditorTools.CharacterPipeline.RebuildAll
 //
 // The registry refreshes itself after any import under Characters/ (see
 // CharacterImportPostprocessor), so dropping FBX files into Characters/SetA,
@@ -34,17 +34,22 @@ namespace SRACE.EditorTools
             ("SitToStand", "Sit To Stand")
         };
 
-        [MenuItem("SRACE/Refresh Characters")]
-        public static void RefreshFromMenu() => SetupAll();
+        [MenuItem("SRACE/Rebuild Characters")]
+        public static void RebuildFromMenu() => RebuildAll();
 
-        /// <summary>Reimport character FBXs, rebuild controller, registry and prefab.</summary>
-        public static void SetupAll()
+        /// <summary>
+        /// Reimport every character/animation FBX, re-extract textures and
+        /// rebuild materials, the registry, the controller and the prefab.
+        /// Everything is derived from whatever FBX files are present.
+        /// </summary>
+        public static void RebuildAll()
         {
             bool ok = false;
 
             try
             {
                 ReimportCharacters();
+                CharacterMaterials.SetupAll(force: true);
                 RefreshRegistry();
                 BuildPrefab();
                 ok = true;
@@ -54,7 +59,7 @@ namespace SRACE.EditorTools
                 Debug.LogException(ex);
             }
 
-            if (Application.isBatchMode && IsCommandLineEntry(nameof(SetupAll)))
+            if (Application.isBatchMode && IsCommandLineEntry(nameof(RebuildAll)))
                 EditorApplication.Exit(ok ? 0 : 1);
         }
 

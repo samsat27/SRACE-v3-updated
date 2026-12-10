@@ -137,19 +137,39 @@ namespace SRACE.EditorTools
         private static void OnPostprocessAllAssets(
             string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
+            // Only FBX changes matter; textures, materials, the registry and the
+            // controller generated from them must not retrigger this.
             bool touched = false;
 
             foreach (var list in new[] { imported, deleted, moved, movedFrom })
                 foreach (var p in list)
-                    if (p.Replace('\\', '/').StartsWith(CharactersRoot) &&
-                        !p.EndsWith(".asset") && !p.EndsWith(".controller"))
+                    if (Classify(p) != Kind.None)
                         touched = true;
 
             if (!touched || Application.isBatchMode)
-                return; // batch runs call CharacterPipeline.SetupAll explicitly
+                return; // batch runs call CharacterPipeline.RebuildAll explicitly
 
-            EditorApplication.delayCall -= CharacterPipeline.RefreshRegistry;
-            EditorApplication.delayCall += CharacterPipeline.RefreshRegistry;
+            EditorApplication.delayCall -= AfterCharacterImport;
+            EditorApplication.delayCall += AfterCharacterImport;
+        }
+
+        /// <summary>Textures/materials for new character FBXs, then registry + controller.</summary>
+        private static void AfterCharacterImport()
+        {
+            var reports = new System.Collections.Generic.List<CharacterMaterials.Report>();
+
+            foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { CharactersRoot.TrimEnd('/') }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+
+                if (CharacterMaterials.IsCharacterModel(path) && !CharacterMaterials.IsDone(path))
+                    reports.Add(CharacterMaterials.Setup(path, false));
+            }
+
+            if (reports.Count > 0)
+                CharacterMaterials.LogTable(reports);
+
+            CharacterPipeline.RefreshRegistry();
         }
     }
 }
