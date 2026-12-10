@@ -42,8 +42,60 @@ namespace SRACE.EditorTools
 
             var map = CheckSeats(errors, cfg, root);
             CheckNavMesh(errors, root, map);
+            CheckCharacters(errors);
 
             return errors;
+        }
+
+        /// <summary>Registry split and StudentAgent prefab. Missing clips/models are warnings only.</summary>
+        public static void CheckCharacters(List<string> errors)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.PrefabPath);
+
+            if (prefab == null)
+                errors.Add("Characters: StudentAgent prefab missing (run SRACE > Refresh Characters).");
+            else if (prefab.GetComponent<StudentAgent>() == null ||
+                     prefab.GetComponent<NavMeshAgent>() == null ||
+                     prefab.transform.Find("Placeholder") == null)
+                errors.Add("Characters: StudentAgent prefab lacks StudentAgent, NavMeshAgent or Placeholder.");
+
+            var registry = AssetDatabase.LoadAssetAtPath<CharacterRegistry>(CharacterPipeline.RegistryPath);
+
+            if (registry == null)
+            {
+                errors.Add("Characters: registry missing (run SRACE > Refresh Characters).");
+                return;
+            }
+
+            var a = registry.setA.Where(m => m != null).Select(AssetDatabase.GetAssetPath).ToList();
+            var b = registry.setB.Where(m => m != null).Select(AssetDatabase.GetAssetPath).ToList();
+
+            if (a.Intersect(b).Any())
+                errors.Add("Characters: a model is in both set A and set B.");
+
+            foreach (var p in a)
+                if (CharacterImportPostprocessor.Classify(p) != CharacterImportPostprocessor.Kind.SetA)
+                    errors.Add("Characters: set A contains " + p);
+
+            foreach (var p in b)
+                if (CharacterImportPostprocessor.Classify(p) != CharacterImportPostprocessor.Kind.SetB)
+                    errors.Add("Characters: set B contains " + p);
+
+            if (registry.setA.Count != a.Count || registry.setB.Count != b.Count)
+                errors.Add("Characters: registry has missing (null) model entries.");
+
+            foreach (var p in a.Concat(b))
+            {
+                var importer = AssetImporter.GetAtPath(p) as ModelImporter;
+                if (importer == null || importer.animationType != ModelImporterAnimationType.Human)
+                    errors.Add("Characters: " + p + " is not rigged as Humanoid.");
+            }
+
+            Debug.Log($"[SRACE-v3] Characters: set A {a.Count}, set B {b.Count}, " +
+                      $"clips {(registry.clipsComplete ? "complete" : "MISSING " + string.Join(", ", registry.missingClips))}.");
+
+            if (!registry.clipsComplete)
+                Debug.LogWarning("[SRACE-v3] Characters: clips missing, students will use the placeholder figure.");
         }
 
         /// <summary>SRACE.Runtime (API client, manager) must not reference SRACE.Crowd.</summary>
