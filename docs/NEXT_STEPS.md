@@ -29,6 +29,34 @@ Batch Unity tools need the **Unity Editor closed** (project lock). The backend a
 
 ---
 
+## FASTEST PATH: run everything overnight with one command
+
+Close the Unity Editor first (the script stops if it is open). Then, in your own PowerShell window:
+
+```powershell
+cd C:\Projects\SRACE-v3
+powershell -ExecutionPolicy Bypass -File .\scripts\overnight.ps1
+```
+
+It does steps 3–6 below unattended:
+1. stops the backend/vision service (ports 8000/8001) and any batch Unity
+2. installs CUDA PyTorch, with fallbacks (cu128 → cu130 → cu126 → unpinned). If CUDA still isn't available it continues on CPU and **skips training**, and says why.
+3. generates the dataset (about 15–40 min, resumable)
+4. trains on the GPU (about 1–2 h; if it fails it retries once with `--batch 4`)
+5. evaluates on the 72 baseline frames and **appends the comparison table to `docs\VISION_BASELINE.md`**
+6. prints a summary
+
+It does not restart the backend or vision service afterwards.
+
+**Reading the results in the morning**
+- The last lines of the window, or the newest `Logs\overnight_<timestamp>.log`, show the `SUMMARY` block: each step's status (OK / FAILED / SKIPPED), the path to the new weights, and the key numbers per model (zone-count MAE mean and worst, total MAE, seated and occluded recall).
+- `FAILED at <step>: <reason>` is the first thing that went wrong. Fix it and rerun the same command: the dataset step skips finished chunks. To run only some steps, use for example `-Steps 4,5,6`.
+- The full comparison table is at the end of `docs\VISION_BASELINE.md` (section "Phase 5 fine-tuned model"); details are in `runs\eval\baseline_check\`. The `custom_srace_sim*` columns are the new model. Phase 5 succeeded if it passes the decision rule stated at the top of that report.
+- Training curves are in `models\yolo_sim\srace_sim\results.png`; held-out test-split metrics (set-B characters) are in `models\yolo_sim\srace_sim_test\`.
+- Then: step 7 (switch the vision service to the new model) and commit the updated doc: `git add docs\VISION_BASELINE.md; git commit -m "Phase 5 results"`.
+
+---
+
 ## LEFT, in this order
 
 ### 1. Phase 4 Editor checks (15 min)
