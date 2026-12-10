@@ -51,6 +51,9 @@ namespace SRACE.Environment
             BuildCeiling(root.transform, config);
             BuildZoneGrid(root.transform, config);
 
+            // Grid lines and zone labels are viewer aids, never seen by the VirtualCCTV.
+            ViewLayers.SetViewerOnly(root.transform.Find("ZoneGrid").gameObject);
+
             return root;
         }
 

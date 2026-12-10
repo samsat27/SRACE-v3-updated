@@ -127,6 +127,57 @@ namespace SRACE.Core
             Expect(errors, clients == 1,
                 $"SRACEApiClient instances = {clients}, expected 1 (only one client may POST /step).");
 
+            // Room root at the world origin: the CCTV calibration and the
+            // vision service assume room (x, y) == world (x, z).
+            var room = GameObject.Find("Classroom");
+            Expect(errors, room != null && room.transform.position == Vector3.zero &&
+                           room.transform.rotation == Quaternion.identity,
+                "Classroom root must sit at the world origin with no rotation.");
+
+            errors.AddRange(CheckCctv(cfg));
+
+            return errors;
+        }
+
+        /// <summary>
+        /// VirtualCCTV checks (usable in Play mode and from the editor): exactly
+        /// one, never the main camera, full-frame, blind to ViewerOnly, and a
+        /// calibration file that matches its current pose.
+        /// </summary>
+        public static List<string> CheckCctv(RoomConfig cfg)
+        {
+            var errors = new List<string>();
+
+            Expect(errors, ViewLayers.ViewerOnly >= 0,
+                $"Layer '{ViewLayers.ViewerOnlyName}' is not defined (ProjectSettings/TagManager.asset).");
+
+            var all = Object.FindObjectsByType<VirtualCCTV>(FindObjectsSortMode.None);
+
+            if (all.Length != 1)
+            {
+                errors.Add($"VirtualCCTV instances = {all.Length}, expected 1 " +
+                           "(SRACE > Vision > Create or Reset VirtualCCTV).");
+                return errors;
+            }
+
+            var cctv = all[0];
+            var cam = cctv.Camera;
+
+            Expect(errors, !cctv.CompareTag("MainCamera") && Camera.main != cam,
+                "VirtualCCTV must not be the main camera.");
+            Expect(errors, !cam.enabled, "VirtualCCTV camera must be disabled (renders on demand only).");
+            Expect(errors, cam.rect == new Rect(0f, 0f, 1f, 1f), "VirtualCCTV must render the full frame.");
+            Expect(errors, cam.targetTexture != null &&
+                           cam.targetTexture.width == cctv.width && cam.targetTexture.height == cctv.height,
+                "VirtualCCTV must render into its own RenderTexture of the configured size.");
+
+            int layer = ViewLayers.ViewerOnly;
+            Expect(errors, layer < 0 || (cam.cullingMask & (1 << layer)) == 0,
+                "VirtualCCTV must not render the ViewerOnly layer.");
+
+            if (cfg != null && !cctv.CheckCalibration(cfg.width, cfg.depth))
+                errors.Add("VirtualCCTV " + cctv.CalibrationMessage);
+
             return errors;
         }
 

@@ -66,6 +66,9 @@ namespace SRACE.Environment
                 zoneMats[i] = mat;
                 targetColors[i] = emptyColor;
             }
+
+            // Shows the backend's occupancy: viewer only, never filmed by the VirtualCCTV.
+            ViewLayers.SetViewerOnly(gameObject);
         }
 
         /// <summary>

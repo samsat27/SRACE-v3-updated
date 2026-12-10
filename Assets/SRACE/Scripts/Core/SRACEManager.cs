@@ -116,7 +116,7 @@ namespace SRACE.Core
             {
                 Debug.Log(
                     "[SRACE-v3] Self-check PASS: 6 zones, 6 fans, 6 lights, " +
-                    "6 heatmap cells, 1 manager, 1 API client."
+                    "6 heatmap cells, 1 manager, 1 API client, 1 VirtualCCTV (calibration current)."
                 );
             }
             else

@@ -75,6 +75,10 @@ namespace SRACE.EditorTools
             var cfgForCrowd = asset != null ? RoomConfigLoader.LoadFromTextAsset(asset) : null;
             errors.AddRange(CrowdWorldCheck.Run(cfgForCrowd));
 
+            // 5. VirtualCCTV: one, not the main camera, full frame, blind to
+            //    ViewerOnly, calibration file matches its current pose.
+            errors.AddRange(TwinSelfCheck.CheckCctv(cfgForCrowd));
+
             foreach (var error in errors)
                 Debug.LogError("[SRACE-v3] Batch self-check: " + error);
 
