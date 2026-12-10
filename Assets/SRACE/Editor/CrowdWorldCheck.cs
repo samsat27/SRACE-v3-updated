@@ -43,8 +43,75 @@ namespace SRACE.EditorTools
             var map = CheckSeats(errors, cfg, root);
             CheckNavMesh(errors, root, map);
             CheckCharacters(errors);
+            CheckSimulation(errors);
 
             return errors;
+        }
+
+        public static readonly string[] DemoScenarios = { "break_and_return", "regular_lecture", "sparse_lab" };
+
+        /// <summary>CrowdSimulation wiring and the three demo scenarios.</summary>
+        public static void CheckSimulation(List<string> errors)
+        {
+            var schedulers = Object.FindObjectsByType<CrowdScheduler>(FindObjectsSortMode.None);
+
+            if (schedulers.Length != 1)
+            {
+                errors.Add($"Crowd: {schedulers.Length} CrowdScheduler(s) in room1, expected 1.");
+                return;
+            }
+
+            var s = schedulers[0];
+
+            if (s.seatsAsset == null || s.studentPrefab == null || s.registry == null ||
+                s.entranceOutside == null || s.exitOutside == null)
+                errors.Add("Crowd: CrowdScheduler references are not all set.");
+
+            if (s.GetComponent<SRACEApiClient>() != null || s.GetComponent<SRACEManager>() != null)
+                errors.Add("Crowd: CrowdScheduler shares a GameObject with the API client/manager.");
+
+            var names = (s.scenarios ?? new TextAsset[0]).Where(t => t != null).Select(t => t.name).ToArray();
+
+            foreach (var demo in DemoScenarios)
+                if (!names.Contains(demo))
+                    errors.Add("Crowd: scenario " + demo + " is not in the scheduler's list.");
+
+            foreach (var asset in s.scenarios.Where(t => t != null))
+            {
+                var sc = Scenario.FromJson(asset.text);
+
+                if (sc == null || sc.events == null || sc.events.Count == 0)
+                {
+                    errors.Add("Crowd: scenario " + asset.name + " has no events.");
+                    continue;
+                }
+
+                if (sc.name != asset.name)
+                    errors.Add($"Crowd: scenario file {asset.name} declares name '{sc.name}'.");
+
+                if (DemoScenarios.Contains(sc.name) && sc.Characters != CharacterSet.B)
+                    errors.Add($"Crowd: demo scenario {sc.name} must use held-out character set B.");
+
+                foreach (var ev in sc.events)
+                {
+                    string type = (ev.type ?? "").ToLowerInvariant();
+
+                    if (type != "arrive" && type != "leave" && type != "break" && type != "leave_all")
+                        errors.Add($"Crowd: scenario {sc.name} has unknown event type '{ev.type}'.");
+
+                    if (ev.t < 0f || ev.t > sc.duration_s)
+                        errors.Add($"Crowd: scenario {sc.name} event at t {ev.t} outside 0..{sc.duration_s}.");
+                }
+            }
+
+            var paths = AssetDatabase.FindAssets("t:TextAsset")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.Contains("/Resources/"))
+                .ToList();
+
+            foreach (var demo in DemoScenarios.Append("seats"))
+                if (paths.Any(p => System.IO.Path.GetFileNameWithoutExtension(p) == demo))
+                    errors.Add("Crowd: " + demo + " exists under a Resources folder.");
         }
 
         /// <summary>Registry split and StudentAgent prefab. Missing clips/models are warnings only.</summary>

@@ -1,0 +1,17 @@
+{
+    "name": "break_and_return",
+    "description": "Evaluation scenario. A full class, a mid-session break where about 70% leave and later return to their seats, then the end-of-class exit and an empty tail.",
+    "seed": 3003,
+    "character_set": "B",
+    "duration_s": 2200,
+    "seat_preference": {
+        "row_weights_front_to_back": [1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
+        "zone_weights_z1_to_z6": [1, 1, 1, 1, 1, 1]
+    },
+    "events": [
+        { "type": "arrive",    "t": 10,   "count": 24, "count_jitter": 2, "spread_s": 180, "label": "arrival" },
+        { "type": "arrive",    "t": 400,  "count": 2,  "spread_s": 150, "label": "late" },
+        { "type": "break",     "t": 900,  "fraction": 0.7, "spread_s": 60, "return_after_s": 240, "return_spread_s": 180, "label": "break" },
+        { "type": "leave_all", "t": 1900, "spread_s": 180, "label": "end of class" }
+    ]
+}

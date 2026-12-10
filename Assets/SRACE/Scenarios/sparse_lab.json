@@ -1,0 +1,19 @@
+{
+    "name": "sparse_lab",
+    "description": "Evaluation scenario. A sparse lab session: empty start, a few students clustered unevenly (mostly the left/back zones), drifting in and out, a fully empty period, a small return, empty tail.",
+    "seed": 2002,
+    "character_set": "B",
+    "duration_s": 1800,
+    "seat_preference": {
+        "row_weights_front_to_back": [1, 1, 1, 1, 1, 1],
+        "zone_weights_z1_to_z6": [3.0, 2.0, 0.5, 0.3, 1.0, 0.2]
+    },
+    "events": [
+        { "type": "arrive",    "t": 120,  "count": 7, "count_jitter": 2, "spread_s": 240, "label": "first students" },
+        { "type": "leave",     "t": 500,  "count": 2, "spread_s": 120, "label": "drift out" },
+        { "type": "arrive",    "t": 600,  "count": 2, "count_jitter": 1, "spread_s": 150, "label": "drift in" },
+        { "type": "leave_all", "t": 800,  "spread_s": 90, "label": "room empties" },
+        { "type": "arrive",    "t": 1080, "count": 4, "count_jitter": 1, "spread_s": 120, "label": "small return" },
+        { "type": "leave_all", "t": 1500, "spread_s": 120, "label": "end of session" }
+    ]
+}

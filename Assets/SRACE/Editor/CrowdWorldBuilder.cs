@@ -13,6 +13,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -108,6 +109,8 @@ namespace SRACE.EditorTools
             var surface = BakeNavMesh(root);
 
             WriteSeats(seatMap);
+
+            SetupSimulation(root);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -507,6 +510,54 @@ namespace SRACE.EditorTools
             EditorUtility.SetDirty(surface);
 
             return surface;
+        }
+
+        // ------------------------------------------------------------
+        // CrowdSimulation object (scheduler), kept separate from the static world
+
+        public const string SimulationName = "CrowdSimulation";
+        public const string ScenarioDir = "Assets/SRACE/Scenarios";
+
+        /// <summary>Scenario JSON files in the Scenarios folder (seats.json excluded), sorted by name.</summary>
+        public static TextAsset[] FindScenarioAssets() =>
+            AssetDatabase.FindAssets("t:TextAsset", new[] { ScenarioDir })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.EndsWith(".json") && Path.GetFileName(p) != "seats.json")
+                .OrderBy(p => p, System.StringComparer.Ordinal)
+                .Select(AssetDatabase.LoadAssetAtPath<TextAsset>)
+                .ToArray();
+
+        private static void SetupSimulation(GameObject world)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.PrefabPath) == null)
+                CharacterPipeline.BuildPrefab();
+
+            if (AssetDatabase.LoadAssetAtPath<CharacterRegistry>(CharacterPipeline.RegistryPath) == null)
+                CharacterPipeline.RefreshRegistry();
+
+            AssetDatabase.ImportAsset(ScenarioDir, ImportAssetOptions.ImportRecursive);
+
+            var go = GameObject.Find(SimulationName);
+            if (go == null)
+                go = new GameObject(SimulationName);
+
+            var scheduler = go.GetComponent<CrowdScheduler>();
+            if (scheduler == null)
+                scheduler = go.AddComponent<CrowdScheduler>();
+
+            // Keep the user's scenario choice and seed; refresh everything else.
+            scheduler.scenarios = FindScenarioAssets();
+            scheduler.scenarioIndex = Mathf.Clamp(scheduler.scenarioIndex, 0, Mathf.Max(0, scheduler.scenarios.Length - 1));
+            scheduler.seatsAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(SeatsPath);
+            scheduler.studentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.PrefabPath);
+            scheduler.registry = AssetDatabase.LoadAssetAtPath<CharacterRegistry>(CharacterPipeline.RegistryPath);
+            scheduler.entranceOutside = world.transform.Find("Points/" + EntranceOutside);
+            scheduler.exitOutside = world.transform.Find("Points/" + ExitOutside);
+
+            EditorUtility.SetDirty(scheduler);
+
+            Debug.Log($"[SRACE-v3] CrowdSimulation: {scheduler.scenarios.Length} scenarios " +
+                      $"({string.Join(", ", scheduler.scenarios.Select(s => s.name))}).");
         }
 
         // ------------------------------------------------------------

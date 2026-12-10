@@ -48,6 +48,7 @@ namespace SRACE.Crowd
         private Material placeholderMaterial;
 
         private Vector3 leaveTarget;
+        private Vector3 goal;
         private float lerp;
         private float playbackRate = 1f;
 
@@ -131,7 +132,7 @@ namespace SRACE.Crowd
             OnBreak = false;
             Current = State.WalkingToSeat;
             EnableNav();
-            nav.SetDestination(seat.Approach);
+            Go(seat.Approach);
         }
 
         public void Leave(Vector3 outsidePoint, bool forBreak)
@@ -152,7 +153,7 @@ namespace SRACE.Crowd
 
             Current = State.Leaving;
             EnableNav();
-            nav.SetDestination(leaveTarget);
+            Go(leaveTarget);
         }
 
         // ------------------------------------------------------------
@@ -188,7 +189,7 @@ namespace SRACE.Crowd
                         Current = State.Leaving;
                         EnableNav();
                         nav.Warp(Seat.Approach);
-                        nav.SetDestination(leaveTarget);
+                        Go(leaveTarget);
                     }
                     break;
             }
@@ -241,12 +242,35 @@ namespace SRACE.Crowd
             nav.isStopped = r <= 0f;
         }
 
+        /// <summary>Path to target synchronously, so catch-up can use it in the same frame.</summary>
+        private void Go(Vector3 target)
+        {
+            goal = target;
+
+            if (!nav.enabled)
+                return;
+
+            var path = new NavMeshPath();
+
+            if (NavMesh.CalculatePath(transform.position, target, NavMesh.AllAreas, path) &&
+                path.status != NavMeshPathStatus.PathInvalid)
+                nav.SetPath(path);
+            else
+                nav.SetDestination(target);
+        }
+
         private void CheckArrival()
         {
             if (!nav.enabled || nav.pathPending)
                 return;
 
-            if (nav.remainingDistance > ArriveDistance)
+            Vector3 d = transform.position - goal;
+            d.y = 0f;
+
+            bool arrived = d.magnitude <= ArriveDistance ||
+                           (nav.hasPath && nav.remainingDistance <= ArriveDistance);
+
+            if (!arrived)
                 return;
 
             if (Current == State.WalkingToSeat)
@@ -269,7 +293,7 @@ namespace SRACE.Crowd
 
             var corners = nav.path.corners;
             Vector3 pos = transform.position;
-            Vector3 destination = nav.destination;
+            Vector3 destination = goal;
 
             for (int i = 1; i < corners.Length && distance > 0f; i++)
             {
@@ -290,7 +314,7 @@ namespace SRACE.Crowd
             nav.Warp(pos);
 
             if (Vector3.Distance(pos, destination) > ArriveDistance)
-                nav.SetDestination(destination);
+                Go(destination);
         }
 
         private void PlaceBetweenAisleAndSeat(float t)

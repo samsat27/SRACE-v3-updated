@@ -38,6 +38,9 @@ namespace SRACE.Environment
                 PowerPanelHeight
             );
 
+        /// <summary>Height of the bottom panel reserved for the simulated world's own label.</summary>
+        public const float WorldPanelHeight = 104f;
+
         public static Rect StatusPanelRect
         {
             get
@@ -48,7 +51,26 @@ namespace SRACE.Environment
                     SidebarX + Margin,
                     y,
                     SidebarWidth - 2f * Margin,
-                    Mathf.Max(80f, Screen.height - y - Margin)
+                    Mathf.Max(80f, Screen.height - y - 2f * Margin - WorldPanelHeight)
+                );
+            }
+        }
+
+        /// <summary>
+        /// Bottom of the sidebar, below the status panel. Drawn by code outside
+        /// SRACE.Runtime; this class only reserves the space.
+        /// </summary>
+        public static Rect WorldPanelRect
+        {
+            get
+            {
+                var status = StatusPanelRect;
+
+                return new Rect(
+                    SidebarX + Margin,
+                    status.yMax + Margin,
+                    SidebarWidth - 2f * Margin,
+                    WorldPanelHeight
                 );
             }
         }
