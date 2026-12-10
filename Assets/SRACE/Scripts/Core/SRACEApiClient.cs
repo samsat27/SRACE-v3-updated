@@ -249,6 +249,11 @@ namespace SRACE.Core
             if (manager == null || !manager.IsReady)
                 return;
 
+            BackendClock.ReportTicking(
+                connected && pollingEnabled,
+                pollInterval
+            );
+
             HandlePresetKeys();
 
             if (Input.GetKeyDown(KeyCode.H))
@@ -378,7 +383,11 @@ namespace SRACE.Core
                     yield return Request("POST", "reset", body, false);
 
                     if (requestSucceeded)
+                    {
                         yield return FetchRoomState();
+
+                        BackendClock.RaiseBackendReset();
+                    }
 
                     nextTick = Time.unscaledTime + pollInterval;
 
@@ -443,7 +452,17 @@ namespace SRACE.Core
                     );
 
                     if (requestSucceeded)
+                    {
                         yield return FetchRoomState();
+
+                        // One-way clock broadcast: step index and simulated
+                        // seconds as confirmed by the backend, nothing else.
+                        if (requestSucceeded && latestState != null)
+                            BackendClock.RaiseStepApplied(
+                                latestState.metrics.steps,
+                                latestState.metrics.simulated_seconds
+                            );
+                    }
 
                     nextTick = Time.unscaledTime +
                                Mathf.Max(0.1f, pollInterval);
@@ -710,6 +729,11 @@ namespace SRACE.Core
             );
 
             latestState = state;
+
+            BackendClock.ReportTime(
+                state.metrics.steps,
+                state.metrics.simulated_seconds
+            );
 
             string previousMode = occupancyMode;
 
