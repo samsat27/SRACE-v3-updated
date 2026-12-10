@@ -251,7 +251,7 @@ with TestClient(backend_app) as backend:
 
         h = client.get("/health").json()
         needed = {"model_path", "device", "device_name", "frames_processed", "last_latency_ms",
-                  "mean_latency_ms", "calibration_image_size", "camera_token_present", "backend_url"}
+                  "mean_latency_ms", "calibration_image_size", "imgsz", "camera_token_present", "backend_url"}
         check(needed <= set(h), f"/health fields present (missing {needed - set(h)})")
         check(h["frames_processed"] == 3 and h["last_latency_ms"] is not None,
               f"/health counts frames ({h['frames_processed']}) and latency")

@@ -17,7 +17,8 @@ camera token is read (never created) from SRACE_CAMERA_TOKEN or the
 untracked .srace_camera_token file the backend writes.
 
 Settings (environment variables; the CLI flags set them):
-    SRACE_VISION_MODEL       model weights (default: the team's best.pt)
+    SRACE_VISION_MODEL       model weights (default: yolov8n.pt, best baseline)
+    SRACE_VISION_IMGSZ       inference size (default 1280)
     SRACE_VISION_CALIB       calibration JSON (default config/camera_calib_unity.json)
     SRACE_BACKEND_URL        backend base URL (default http://127.0.0.1:8000)
     SRACE_VISION_CONF        detection confidence (default 0.25)
@@ -41,7 +42,10 @@ from fastapi.responses import JSONResponse
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DEFAULT_MODEL = "runs/detect/runs/airc/yolov8n_classroom/weights/best.pt"
+# Best baseline configuration (docs/VISION_BASELINE.md): stock COCO yolov8n at imgsz 1280.
+# The team's best.pt stays available via --model.
+DEFAULT_MODEL = "yolov8n.pt"
+DEFAULT_IMGSZ = 1280
 DEFAULT_CALIB = "config/camera_calib_unity.json"
 DEFAULT_BACKEND = "http://127.0.0.1:8000"
 
@@ -69,6 +73,7 @@ class Settings:
     conf: float = 0.25
     device: str = "auto"
     save_every: int = 10
+    imgsz: int = DEFAULT_IMGSZ
 
     @classmethod
     def from_env(cls):
@@ -80,6 +85,7 @@ class Settings:
             conf=float(env.get("SRACE_VISION_CONF", "") or 0.25),
             device=env.get("SRACE_VISION_DEVICE", "").strip() or "auto",
             save_every=int(env.get("SRACE_VISION_SAVE_EVERY", "") or 10),
+            imgsz=int(env.get("SRACE_VISION_IMGSZ", "") or DEFAULT_IMGSZ),
         )
 
 
@@ -170,7 +176,8 @@ def load_state(settings, detector_factory=None, poster_factory=None):
             from vision.detector import PersonDetector
 
             state.detector = PersonDetector(
-                _resolve(settings.model), device=settings.device, conf=settings.conf
+                _resolve(settings.model), device=settings.device, conf=settings.conf,
+                imgsz=settings.imgsz,
             )
     except Exception as error:
         state.load_errors.append(f"model not loaded: {error}")
@@ -207,6 +214,7 @@ def _save_frame(state, frame_id, image, detections, counts, outside, posted):
         "model": state.settings.model,
         "device": getattr(state.detector, "device", None),
         "conf_threshold": state.settings.conf,
+        "imgsz": state.settings.imgsz,
         "image_size": [int(image.shape[1]), int(image.shape[0])],
         "counts": counts,
         "outside": outside,
@@ -299,7 +307,7 @@ def create_app(settings=None, detector_factory=None, poster_factory=None):
         app.state.vision = state
 
         print("=" * 70)
-        print(f"[SRACE-v3 vision] model:   {active.model}")
+        print(f"[SRACE-v3 vision] model:   {active.model} (imgsz {active.imgsz}, conf {active.conf})")
         print(f"[SRACE-v3 vision] device:  {getattr(state.detector, 'device', None)} "
               f"({getattr(state.detector, 'device_name', None)})")
         print(f"[SRACE-v3 vision] calib:   {active.calib} {state.calib_image_size}")
@@ -342,6 +350,7 @@ def create_app(settings=None, detector_factory=None, poster_factory=None):
             "device": getattr(s.detector, "device", None),
             "device_name": getattr(s.detector, "device_name", None),
             "conf_threshold": s.settings.conf,
+            "imgsz": s.settings.imgsz,
             "calibration_path": s.settings.calib,
             "calibration_image_size": list(s.calib_image_size) if s.calib_image_size else None,
             "backend_url": s.settings.backend_url,
@@ -372,6 +381,7 @@ def main():
     parser.add_argument("--backend", help="backend URL (env SRACE_BACKEND_URL)")
     parser.add_argument("--conf", type=float, help="confidence threshold (env SRACE_VISION_CONF)")
     parser.add_argument("--device", help="auto | cpu | cuda:0 (env SRACE_VISION_DEVICE)")
+    parser.add_argument("--imgsz", type=int, help="inference size (env SRACE_VISION_IMGSZ, default 1280)")
     parser.add_argument("--save-every", type=int, help="save every Nth frame, 0 = off")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8001)
@@ -384,6 +394,7 @@ def main():
         (args.conf, "SRACE_VISION_CONF"),
         (args.device, "SRACE_VISION_DEVICE"),
         (args.save_every, "SRACE_VISION_SAVE_EVERY"),
+        (args.imgsz, "SRACE_VISION_IMGSZ"),
     ):
         if value is not None:
             os.environ[name] = str(value)
