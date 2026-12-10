@@ -79,3 +79,11 @@ models/srace_v3/
 
 # Shared camera token (vision service <-> backend), never commit
 .srace_camera_token
+
+# Mixamo characters and animations (not redistributable; see docs/CHARACTERS.md).
+# Everything under Characters/ is downloaded or generated locally: FBX files and
+# their .meta, extracted Textures/, .fbm/ and Materials/ folders, the
+# CharacterRegistry and Student.controller.
+Assets/SRACE/Characters/*
+!Assets/SRACE/Characters/README.md
+!Assets/SRACE/Characters/README.md.meta

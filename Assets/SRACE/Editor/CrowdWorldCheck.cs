@@ -63,9 +63,13 @@ namespace SRACE.EditorTools
 
             var s = schedulers[0];
 
-            if (s.seatsAsset == null || s.studentPrefab == null || s.registry == null ||
+            if (s.seatsAsset == null || s.studentPrefab == null ||
                 s.entranceOutside == null || s.exitOutside == null)
                 errors.Add("Crowd: CrowdScheduler references are not all set.");
+
+            // The registry is generated and git-ignored: the scene must not pin it.
+            if (s.registry != null)
+                errors.Add("Crowd: CrowdScheduler.registry is set in the scene; leave it empty (loaded by path).");
 
             if (s.GetComponent<SRACEApiClient>() != null || s.GetComponent<SRACEManager>() != null)
                 errors.Add("Crowd: CrowdScheduler shares a GameObject with the API client/manager.");
@@ -134,9 +138,18 @@ namespace SRACE.EditorTools
 
             var registry = AssetDatabase.LoadAssetAtPath<CharacterRegistry>(CharacterPipeline.RegistryPath);
 
+            bool fbxPresent = AssetDatabase.FindAssets("t:Model", new[] { "Assets/SRACE/Characters" })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Any(p => CharacterImportPostprocessor.Classify(p) != CharacterImportPostprocessor.Kind.None);
+
             if (registry == null)
             {
-                errors.Add("Characters: registry missing (run SRACE > Rebuild Characters).");
+                // A fresh clone without the (non-redistributable) Mixamo files is valid.
+                if (fbxPresent)
+                    errors.Add("Characters: FBX files present but no registry (run SRACE > Rebuild Characters).");
+                else
+                    Debug.LogWarning("[SRACE-v3] Characters: none downloaded (docs/CHARACTERS.md); " +
+                                     "students will use the placeholder figure.");
                 return;
             }
 

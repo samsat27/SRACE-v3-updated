@@ -22190,7 +22190,7 @@ MonoBehaviour:
   freeRunWithoutBackend: 0
   seatsAsset: {fileID: 4900000, guid: afaade544281da34ca84a4dd3ee486e0, type: 3}
   studentPrefab: {fileID: 9052538267484067874, guid: db2b1e2d6d43a584b8cce7364418f85e, type: 3}
-  registry: {fileID: 11400000, guid: 84350aeeab1e9bc49a11b2a5d54fc780, type: 2}
+  registry: {fileID: 0}
   entranceOutside: {fileID: 1779257592}
   exitOutside: {fileID: 577323319}
 --- !u!4 &1163906886

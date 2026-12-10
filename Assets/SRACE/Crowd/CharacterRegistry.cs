@@ -21,6 +21,12 @@ namespace SRACE.Crowd
     [CreateAssetMenu(menuName = "SRACE/Character Registry", fileName = "CharacterRegistry")]
     public class CharacterRegistry : ScriptableObject
     {
+        /// <summary>
+        /// Generated, git-ignored location. The registry is rebuilt from the
+        /// FBX files present, so scenes never store a reference to it.
+        /// </summary>
+        public const string AssetPath = "Assets/SRACE/Characters/CharacterRegistry.asset";
+
         public List<GameObject> setA = new List<GameObject>();
         public List<GameObject> setB = new List<GameObject>();
 

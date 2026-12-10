@@ -42,6 +42,9 @@ namespace SRACE.Crowd
         [Header("World (set by SRACE > Build Crowd World)")]
         public TextAsset seatsAsset;
         public GameObject studentPrefab;
+
+        [Tooltip("Optional. Left empty in the scene: in the Editor the generated registry is loaded from " +
+                 CharacterRegistry.AssetPath + " (git-ignored, rebuilt from the downloaded FBX files).")]
         public CharacterRegistry registry;
         public Transform entranceOutside;
         public Transform exitOutside;
@@ -125,6 +128,14 @@ namespace SRACE.Crowd
             }
 
             Seats = SeatMap.FromJson(seatsAsset.text);
+
+#if UNITY_EDITOR
+            if (registry == null)
+                registry = UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterRegistry>(CharacterRegistry.AssetPath);
+#endif
+            if (registry == null)
+                Debug.LogWarning("[SRACE-v3] Crowd: no character registry (characters not downloaded? see docs/CHARACTERS.md); " +
+                                 "using placeholder figures.");
         }
 
         private void Update()

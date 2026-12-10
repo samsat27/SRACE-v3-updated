@@ -11,13 +11,37 @@
 //   Any other FBX under Characters/                excluded (warning only).
 
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
 namespace SRACE.EditorTools
 {
+    [InitializeOnLoad]
     public class CharacterImportPostprocessor : AssetPostprocessor
     {
+        // After every script reload in the Editor: if character FBXs exist but
+        // the generated registry/controller do not (fresh clone, deleted
+        // files), regenerate them.
+        static CharacterImportPostprocessor()
+        {
+            if (Application.isBatchMode)
+                return;
+
+            EditorApplication.delayCall += () =>
+            {
+                if (AssetDatabase.LoadAssetAtPath<Object>(CharacterPipeline.RegistryPath) != null &&
+                    AssetDatabase.LoadAssetAtPath<Object>(CharacterPipeline.ControllerPath) != null)
+                    return;
+
+                bool any = AssetDatabase.FindAssets("t:Model", new[] { CharactersRoot.TrimEnd('/') })
+                    .Any(g => Classify(AssetDatabase.GUIDToAssetPath(g)) != Kind.None);
+
+                if (any)
+                    AfterCharacterImport();
+            };
+        }
+
         public const string CharactersRoot = "Assets/SRACE/Characters/";
 
         public enum Kind

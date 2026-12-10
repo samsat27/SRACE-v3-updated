@@ -553,7 +553,7 @@ namespace SRACE.EditorTools
             scheduler.scenarioIndex = Mathf.Clamp(scheduler.scenarioIndex, 0, Mathf.Max(0, scheduler.scenarios.Length - 1));
             scheduler.seatsAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(SeatsPath);
             scheduler.studentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPipeline.PrefabPath);
-            scheduler.registry = AssetDatabase.LoadAssetAtPath<CharacterRegistry>(CharacterPipeline.RegistryPath);
+            scheduler.registry = null; // generated + git-ignored: loaded by path at runtime in the Editor
             scheduler.entranceOutside = world.transform.Find("Points/" + EntranceOutside);
             scheduler.exitOutside = world.transform.Find("Points/" + ExitOutside);
 

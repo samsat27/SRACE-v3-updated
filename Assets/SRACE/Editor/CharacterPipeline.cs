@@ -21,7 +21,7 @@ namespace SRACE.EditorTools
 {
     public static class CharacterPipeline
     {
-        public const string RegistryPath = "Assets/SRACE/Characters/CharacterRegistry.asset";
+        public const string RegistryPath = CharacterRegistry.AssetPath;
         public const string ControllerPath = "Assets/SRACE/Characters/Student.controller";
         public const string PrefabPath = "Assets/SRACE/Prefabs/StudentAgent.prefab";
 
