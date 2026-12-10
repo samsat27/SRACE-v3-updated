@@ -7,3 +7,8 @@
 - Python is authoritative for physics and decisions; Unity only visualises. Only one client sends POST /step.
 - Do not retrain the PPO model. Do not change physics or controller logic unless asked.
 - Commit after each working step on branch unity-integration.
+
+# Current state (2026-12-11)
+- Phase 4 (VirtualCCTV + vision service on :8001) is implemented and committed; the Editor checks are still pending (DEMO_RUNBOOK.md §4). Vision service default: yolov8n.pt at imgsz 1280 (the best baseline config; see docs/VISION_BASELINE.md, where every model failed, so phase 5 is needed).
+- Phase 5 tooling is ready: scripts/generate_sim_dataset.py (resumable; pilot of 150 frames done; amodal labels), scripts/train_sim_yolo.py (models/yolo_sim/), baseline_check.py --model. The venv still has CPU torch; the CUDA install command is in docs/NEXT_STEPS.md.
+- The handover with exact commands is docs/NEXT_STEPS.md. The demo is start_demo.ps1 + DEMO_RUNBOOK.md.
