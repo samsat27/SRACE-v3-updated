@@ -71,6 +71,10 @@ namespace SRACE.EditorTools
                     errors.Add("SRACEApiClient is not on the SRACEManager GameObject.");
             }
 
+            // 4. Hidden crowd world: seats, chairs, NavMesh, assembly isolation.
+            var cfgForCrowd = asset != null ? RoomConfigLoader.LoadFromTextAsset(asset) : null;
+            errors.AddRange(CrowdWorldCheck.Run(cfgForCrowd));
+
             foreach (var error in errors)
                 Debug.LogError("[SRACE-v3] Batch self-check: " + error);
 

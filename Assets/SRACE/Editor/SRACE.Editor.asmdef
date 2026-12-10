@@ -3,6 +3,7 @@
     "rootNamespace": "SRACE.EditorTools",
     "references": [
         "SRACE.Runtime",
+        "SRACE.Crowd",
         "Unity.AI.Navigation",
         "Unity.AI.Navigation.Editor"
     ],

@@ -1,0 +1,17 @@
+{
+    "name": "SRACE.Crowd",
+    "rootNamespace": "SRACE.Crowd",
+    "references": [
+        "SRACE.Runtime",
+        "Unity.AI.Navigation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

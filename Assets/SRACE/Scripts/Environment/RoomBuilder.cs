@@ -95,15 +95,57 @@ namespace SRACE.Environment
                 new Vector3(w, h, wallThickness),
                 new Vector3(w / 2f, h / 2f, d + wallThickness / 2f));
 
-            // Left wall (x=0)
-            CreateWall(parent, "Wall_Left", wallMat,
-                new Vector3(wallThickness, h, d),
-                new Vector3(-wallThickness / 2f, h / 2f, d / 2f));
+            // Left wall (x=0), with the entrance and exit door openings.
+            if (ClassroomFixtures.HasDoors(d))
+                BuildLeftWallWithDoors(parent, wallMat, d, h, wallThickness);
+            else
+                CreateWall(parent, "Wall_Left", wallMat,
+                    new Vector3(wallThickness, h, d),
+                    new Vector3(-wallThickness / 2f, h / 2f, d / 2f));
 
             // Right wall (x=width)
             CreateWall(parent, "Wall_Right", wallMat,
                 new Vector3(wallThickness, h, d),
                 new Vector3(w + wallThickness / 2f, h / 2f, d / 2f));
+        }
+
+        private static void BuildLeftWallWithDoors(Transform parent, Material mat,
+                                                   float d, float h, float t)
+        {
+            float x = -t / 2f;
+            float entMin = ClassroomFixtures.EntranceZMin(d);
+            float entMax = ClassroomFixtures.EntranceZMax(d);
+            float exMin = ClassroomFixtures.ExitZMin(d);
+            float exMax = ClassroomFixtures.ExitZMax(d);
+            float doorH = Mathf.Min(ClassroomFixtures.DoorHeight, h);
+
+            // Solid segments: front edge, between the doors, back edge.
+            CreateWallSegment(parent, "Wall_Left_Front", mat, x, t, h, 0f, entMin);
+            CreateWallSegment(parent, "Wall_Left_Middle", mat, x, t, h, entMax, exMin);
+            CreateWallSegment(parent, "Wall_Left_Back", mat, x, t, h, exMax, d);
+
+            // Lintels above the two openings.
+            if (h - doorH > 0.01f)
+            {
+                CreateWall(parent, "Wall_Left_Lintel_Entrance", mat,
+                    new Vector3(t, h - doorH, entMax - entMin),
+                    new Vector3(x, (h + doorH) / 2f, (entMin + entMax) / 2f));
+
+                CreateWall(parent, "Wall_Left_Lintel_Exit", mat,
+                    new Vector3(t, h - doorH, exMax - exMin),
+                    new Vector3(x, (h + doorH) / 2f, (exMin + exMax) / 2f));
+            }
+        }
+
+        private static void CreateWallSegment(Transform parent, string name, Material mat,
+                                              float x, float t, float h, float zMin, float zMax)
+        {
+            if (zMax - zMin < 0.01f)
+                return;
+
+            CreateWall(parent, name, mat,
+                new Vector3(t, h, zMax - zMin),
+                new Vector3(x, h / 2f, (zMin + zMax) / 2f));
         }
 
         private static void CreateWall(Transform parent, string name, Material mat,

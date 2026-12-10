@@ -1,0 +1,237 @@
+// CrowdWorldCheck.cs: batch checks for the hidden crowd world.
+//
+// Run from SelfCheckBatch after room1 is opened. Verifies seats, chairs,
+// the NavMesh and that the runtime assembly cannot see the crowd assembly.
+
+using System.Collections.Generic;
+using System.Linq;
+using Unity.AI.Navigation;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.AI;
+using SRACE.Core;
+using SRACE.Crowd;
+
+namespace SRACE.EditorTools
+{
+    public static class CrowdWorldCheck
+    {
+        public const int ExpectedSeats = 48;
+        public const int ExpectedSeatsPerZone = 8;
+        public const float MinBoundaryDistance = 0.5f;
+
+        public static List<string> Run(RoomConfig cfg)
+        {
+            var errors = new List<string>();
+
+            CheckAssemblyIsolation(errors);
+
+            if (cfg == null)
+            {
+                errors.Add("Crowd world: no config.");
+                return errors;
+            }
+
+            var root = GameObject.Find(CrowdWorldBuilder.RootName);
+
+            if (root == null)
+            {
+                errors.Add("Crowd world: no CrowdWorld root in room1 (run SRACE > Build Crowd World).");
+                return errors;
+            }
+
+            var map = CheckSeats(errors, cfg, root);
+            CheckNavMesh(errors, root, map);
+
+            return errors;
+        }
+
+        /// <summary>SRACE.Runtime (API client, manager) must not reference SRACE.Crowd.</summary>
+        public static void CheckAssemblyIsolation(List<string> errors)
+        {
+            var runtime = typeof(SRACEApiClient).Assembly;
+            var crowd = typeof(SeatMap).Assembly;
+
+            if (runtime == crowd)
+            {
+                errors.Add("Isolation: API client and crowd code are in the same assembly.");
+                return;
+            }
+
+            if (runtime.GetName().Name != "SRACE.Runtime")
+                errors.Add($"Isolation: API client is in '{runtime.GetName().Name}', expected SRACE.Runtime.");
+
+            if (runtime.GetReferencedAssemblies().Any(a => a.Name == crowd.GetName().Name))
+                errors.Add("Isolation: SRACE.Runtime references " + crowd.GetName().Name + ".");
+        }
+
+        private static SeatMap CheckSeats(List<string> errors, RoomConfig cfg, GameObject root)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(CrowdWorldBuilder.SeatsPath);
+
+            if (asset == null)
+            {
+                errors.Add("Seats: " + CrowdWorldBuilder.SeatsPath + " missing.");
+                return null;
+            }
+
+            if (AssetDatabase.FindAssets("seats t:TextAsset")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Any(p => p.Contains("/Resources/")))
+                errors.Add("Seats: a seats file exists under a Resources folder.");
+
+            var map = SeatMap.FromJson(asset.text);
+
+            if (map == null || map.seats == null)
+            {
+                errors.Add("Seats: seats.json could not be parsed.");
+                return null;
+            }
+
+            if (map.seats.Count != ExpectedSeats)
+                errors.Add($"Seats: {map.seats.Count}, expected {ExpectedSeats}.");
+
+            float zoneW = cfg.width / cfg.nZoneCols;
+            float zoneH = cfg.depth / cfg.nZoneRows;
+            var perZone = new int[6];
+            var ids = new HashSet<string>();
+            var furniture = root.transform.Find("Furniture");
+
+            foreach (var s in map.seats)
+            {
+                if (!ids.Add(s.id))
+                    errors.Add("Seats: duplicate id " + s.id);
+
+                int col = Mathf.FloorToInt(s.x / zoneW);
+                int row = Mathf.FloorToInt(s.z / zoneH);
+
+                if (col < 0 || col >= cfg.nZoneCols || row < 0 || row >= cfg.nZoneRows)
+                {
+                    errors.Add($"Seats: {s.id} at ({s.x:F2}, {s.z:F2}) is outside the room.");
+                    continue;
+                }
+
+                int index = row * cfg.nZoneCols + col;
+                string label = ZoneLayout.ZoneOrder[index];
+
+                if (s.zone != label || s.zone_index != index)
+                    errors.Add($"Seats: {s.id} tagged {s.zone}/{s.zone_index}, geometry says {label}/{index}.");
+
+                perZone[index]++;
+
+                float dx = Mathf.Min(s.x - col * zoneW, (col + 1) * zoneW - s.x);
+                float dz = Mathf.Min(s.z - row * zoneH, (row + 1) * zoneH - s.z);
+
+                if (Mathf.Min(dx, dz) < MinBoundaryDistance)
+                    errors.Add($"Seats: {s.id} is {Mathf.Min(dx, dz):F2} m from a zone edge (< {MinBoundaryDistance}).");
+
+                var chair = furniture != null ? furniture.Find("Chair_" + s.id) : null;
+
+                if (chair == null)
+                    errors.Add("Seats: no chair for " + s.id);
+                else if (Vector3.Distance(chair.position, s.Position) > 0.01f)
+                    errors.Add($"Seats: Chair_{s.id} at {chair.position}, seat at {s.Position}.");
+            }
+
+            for (int i = 0; i < 6; i++)
+                if (perZone[i] != ExpectedSeatsPerZone)
+                    errors.Add($"Seats: zone {ZoneLayout.ZoneOrder[i]} has {perZone[i]}, expected {ExpectedSeatsPerZone}.");
+
+            return map;
+        }
+
+        private static void CheckNavMesh(List<string> errors, GameObject root, SeatMap map)
+        {
+            var surface = root.GetComponent<NavMeshSurface>();
+
+            if (surface == null || surface.navMeshData == null)
+            {
+                errors.Add("NavMesh: CrowdWorld has no baked NavMeshSurface data.");
+                return;
+            }
+
+            // Make sure the data is live in this (batch) Editor session.
+            if (NavMesh.CalculateTriangulation().vertices.Length == 0)
+            {
+                surface.RemoveData();
+                surface.AddData();
+            }
+
+            if (NavMesh.CalculateTriangulation().vertices.Length == 0)
+            {
+                errors.Add("NavMesh: no triangles loaded.");
+                return;
+            }
+
+            Vector3 entrance = PointPos(errors, root, CrowdWorldBuilder.EntranceOutside);
+            Vector3 exit = PointPos(errors, root, CrowdWorldBuilder.ExitOutside);
+
+            if (errors.Count > 0)
+                return;
+
+            CheckPath(errors, "Entrance -> Exit", entrance, exit);
+
+            // Desks must be holes in the NavMesh, so students path around them.
+            int desks = 0;
+            foreach (Transform child in root.transform.Find("Furniture"))
+            {
+                if (!child.name.StartsWith("Desk_"))
+                    continue;
+
+                desks++;
+
+                if (NavMesh.SamplePosition(child.position, out _, 0.2f, NavMesh.AllAreas))
+                    errors.Add($"NavMesh: walkable surface under {child.name}.");
+            }
+
+            if (desks != ExpectedSeats / 2)
+                errors.Add($"Furniture: {desks} desks, expected {ExpectedSeats / 2}.");
+
+            if (map == null)
+                return;
+
+            int unreachable = 0;
+
+            foreach (var s in map.seats)
+                if (!CheckPath(errors, "Entrance -> " + s.id, entrance, s.Approach))
+                    unreachable++;
+
+            if (unreachable == 0)
+                Debug.Log($"[SRACE-v3] NavMesh: entrance reaches all {map.seats.Count} seat approach points and the exit.");
+        }
+
+        private static Vector3 PointPos(List<string> errors, GameObject root, string name)
+        {
+            var t = root.transform.Find("Points/" + name);
+
+            if (t == null)
+            {
+                errors.Add("NavMesh: point " + name + " missing.");
+                return Vector3.zero;
+            }
+
+            return t.position;
+        }
+
+        private static bool CheckPath(List<string> errors, string label, Vector3 from, Vector3 to)
+        {
+            if (!NavMesh.SamplePosition(from, out var a, 0.3f, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(to, out var b, 0.3f, NavMesh.AllAreas))
+            {
+                errors.Add($"NavMesh: {label}: endpoint not on the NavMesh.");
+                return false;
+            }
+
+            var path = new NavMeshPath();
+
+            if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) ||
+                path.status != NavMeshPathStatus.PathComplete)
+            {
+                errors.Add($"NavMesh: {label}: no complete path ({path.status}).");
+                return false;
+            }
+
+            return true;
+        }
+    }
+}
