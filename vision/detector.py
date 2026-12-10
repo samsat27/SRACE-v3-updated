@@ -49,6 +49,10 @@ class PersonDetector:
 
         persons = [i for i, n in self.names.items() if str(n).lower() == "person"]
 
+        if not persons and len(self.names) == 1:
+            # Single-class detector (e.g. trained with single_cls): its one class is a person.
+            persons = list(self.names)
+
         if not persons:
             raise ValueError(f"Model {self.model_path} has no 'person' class: {self.names}")
 

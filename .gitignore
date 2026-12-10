@@ -87,3 +87,6 @@ models/srace_v3/
 Assets/SRACE/Characters/*
 !Assets/SRACE/Characters/README.md
 !Assets/SRACE/Characters/README.md.meta
+
+# Phase 5 fine-tuned YOLO runs (large; keep local)
+models/yolo_sim/

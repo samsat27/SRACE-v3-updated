@@ -284,7 +284,7 @@ def evaluate_model(tag, model_path, frames, assigner, example_ids, imgsz=None, g
     recall = ratio(agg["tp"], agg["tp"] + agg["fn"])
     metrics = {
         "model": tag,
-        "model_path": str(Path(model_path).relative_to(ROOT)),
+        "model_path": str(Path(model_path).resolve()),
         "device": detector.device,
         "imgsz": imgsz or "default (640)",
         "matched_against": "amodal (full-body) GT boxes" if gt_box == "bbox_full" else "visible GT boxes",
