@@ -131,7 +131,7 @@ def area(b):
     return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
 
 
-def match(detections, students, strict=False):
+def match(detections, students, strict=False, box="bbox_visible"):
     """
     Returns (tp [(det, student, "iou" | "containment")], fp dets, fn students, ignored dets).
 
@@ -150,7 +150,7 @@ def match(detections, students, strict=False):
         for j, s in enumerate(students):
             if j in used or not s["care"]:
                 continue
-            v = iou(det["box"], s["bbox_visible"])
+            v = iou(det["box"], s[box])
             if v >= best_iou:
                 best, best_iou = j, v
         if best is not None:
@@ -165,7 +165,7 @@ def match(detections, students, strict=False):
             for j, s in enumerate(students):
                 if j in used or not s["care"]:
                     continue
-                vis = s["bbox_visible"]
+                vis = s[box]
                 if ioa(det["box"], vis) >= 0.8 and area(det["box"]) >= 0.35 * area(vis):
                     v = iou(det["box"], vis)
                     if v > best_iou:
@@ -192,7 +192,7 @@ def ratio(a, b):
     return round(a / b, 4) if b else None
 
 
-def evaluate_model(tag, model_path, frames, assigner, example_ids, imgsz=None):
+def evaluate_model(tag, model_path, frames, assigner, example_ids, imgsz=None, gt_box="bbox_visible"):
     detector = PersonDetector(model_path, device="cpu", conf=CONF, imgsz=imgsz)
     out_dir = BASE / tag
     (out_dir / "examples").mkdir(parents=True, exist_ok=True)
@@ -219,8 +219,8 @@ def evaluate_model(tag, model_path, frames, assigner, example_ids, imgsz=None):
             d["zone"] = label
 
         students = f["students"]
-        tp, fp, fn, ignored = match(dets, students)
-        s_tp, s_fp, s_fn, _ = match(dets, students, strict=True)
+        tp, fp, fn, ignored = match(dets, students, box=gt_box)
+        s_tp, s_fp, s_fn, _ = match(dets, students, strict=True, box=gt_box)
         agg["tp"] += len(tp)
         agg["fp"] += len(fp)
         agg["fn"] += len(fn)
@@ -287,6 +287,7 @@ def evaluate_model(tag, model_path, frames, assigner, example_ids, imgsz=None):
         "model_path": str(Path(model_path).relative_to(ROOT)),
         "device": detector.device,
         "imgsz": imgsz or "default (640)",
+        "matched_against": "amodal (full-body) GT boxes" if gt_box == "bbox_full" else "visible GT boxes",
         "conf_threshold": CONF,
         "frames": len(frames),
         "frames_by_scenario": {s: sum(1 for f in frames if f["scenario"] == s) for s in SCENARIOS},
@@ -323,7 +324,7 @@ def evaluate_model(tag, model_path, frames, assigner, example_ids, imgsz=None):
         counts, outside, labels = assigner.count([d["foot"] for d in dets], w, h)
         for d, label in zip(dets, labels):
             d["zone"] = label
-        tp, fp, fn, _ = match(dets, f["students"])
+        tp, fp, fn, _ = match(dets, f["students"], box=gt_box)
         draw_example(cont_dir / (fid + ".jpg"), image, assigner, dets, counts, outside,
                      dict(zip(f["zone_labels"], f["counts"])), tp, fp, fn, f["students"], tag + " (containment cases)")
     metrics["containment_example_frames"] = chosen
@@ -467,6 +468,7 @@ def write_report(results, frames, name="report.md"):
     for k in ("all", "seated", "partly_occluded"):
         row(f"correct zone on relaxed TP: {k}", lambda m, k=k: m["zone_accuracy_on_tp"][k]["accuracy"])
     row("mean latency ms (CPU)", lambda m: m["mean_latency_ms_cpu"])
+    row("detection matched against", lambda m: m["matched_against"])
 
     lines += ["", "## Decision", ""]
     for m in results:
@@ -480,7 +482,7 @@ def write_report(results, frames, name="report.md"):
     return text
 
 
-def evaluate(imgsz_list=(None, 1280), min_frames=72):
+def evaluate(imgsz_list=(None, 1280), min_frames=72, extra_models=()):
     frames = load_frames()
     per_scenario = {s: sum(1 for f in frames if f["scenario"] == s) for s in SCENARIOS}
     print(f"Loaded {len(frames)} frames: {per_scenario}", flush=True)
@@ -495,6 +497,11 @@ def evaluate(imgsz_list=(None, 1280), min_frames=72):
             name = tag if not imgsz else f"{tag}_imgsz{imgsz}"
             print(f"Evaluating {name} on {len(frames)} frames ...", flush=True)
             results.append(evaluate_model(name, path, frames, assigner, examples, imgsz))
+        for path in extra_models:
+            tag = "custom_" + Path(path).parent.parent.name if Path(path).parent.name == "weights" else "custom_" + Path(path).stem
+            name = tag if not imgsz else f"{tag}_imgsz{imgsz}"
+            print(f"Evaluating {name} ({path}, amodal matching) on {len(frames)} frames ...", flush=True)
+            results.append(evaluate_model(name, Path(path), frames, assigner, examples, imgsz, gt_box="bbox_full"))
     print(write_report(results, frames))
     print(f"Outputs: {BASE}")
 
@@ -507,6 +514,9 @@ def main():
     parser.add_argument("--imgsz", type=int, nargs="*", default=None,
                         help="inference sizes to evaluate (default: 640, the service's size, and 1280)")
     parser.add_argument("--min-frames", type=int, default=72)
+    parser.add_argument("--model", action="append", default=[],
+                        help="extra model to compare (e.g. models/yolo_sim/srace_sim/weights/best.pt); "
+                             "matched against amodal GT boxes since it is trained on amodal labels")
     args = parser.parse_args()
     if not args.capture and not args.evaluate:
         parser.error("use --capture and/or --evaluate")
@@ -514,7 +524,7 @@ def main():
         capture(args.frames)
     if args.evaluate:
         sizes = tuple(None if s == 640 else s for s in args.imgsz) if args.imgsz else (None, 1280)
-        evaluate(sizes, args.min_frames)
+        evaluate(sizes, args.min_frames, args.model)
 
 
 if __name__ == "__main__":

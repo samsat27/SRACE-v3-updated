@@ -46,7 +46,7 @@ namespace SRACE.EditorTools
         private const string FramesKey = "SRACE_Baseline_Frames";
         private const string SeedKey = "SRACE_Baseline_Seed";
 
-        private const string MaskShaderPath = "Assets/SRACE/Editor/Shaders/IdMask.shader";
+        internal const string MaskShaderPath = "Assets/SRACE/Editor/Shaders/IdMask.shader";
 
         private const float FrameSeconds = 1f / 30f;
         private const int FramesPerStep = 30;
@@ -64,7 +64,7 @@ namespace SRACE.EditorTools
 
         private static RenderTexture maskTarget;
         private static Texture2D maskRead;
-        private static Shader maskShader;
+        internal static Shader maskShader;
 
         static BaselineCapture()
         {
@@ -274,7 +274,7 @@ namespace SRACE.EditorTools
             public string note = "Ground truth for offline evaluation only.";
         }
 
-        private struct MaskStats
+        internal struct MaskStats
         {
             public int pixels, minX, minY, maxX, maxY;
         }
@@ -392,7 +392,7 @@ namespace SRACE.EditorTools
                       $"{students.Count(s => s.visible_px > 0)} visible");
         }
 
-        private static float[] Box(MaskStats s, int height)
+        internal static float[] Box(MaskStats s, int height)
         {
             if (s.pixels == 0)
                 return new float[0];
@@ -401,7 +401,7 @@ namespace SRACE.EditorTools
             return new float[] { s.minX, height - 1 - s.maxY, s.maxX + 1, height - s.minY };
         }
 
-        private static Color32[] RenderMask(VirtualCCTV cctv, int cullingMask)
+        internal static Color32[] RenderMask(VirtualCCTV cctv, int cullingMask)
         {
             var cam = cctv.Camera;
             int w = cctv.width, h = cctv.height;
@@ -439,7 +439,7 @@ namespace SRACE.EditorTools
             return maskRead.GetPixels32();
         }
 
-        private static MaskStats[] Stats(Color32[] pixels, int agents, int w, int h)
+        internal static MaskStats[] Stats(Color32[] pixels, int agents, int w, int h)
         {
             var stats = new MaskStats[agents + 1];
 
