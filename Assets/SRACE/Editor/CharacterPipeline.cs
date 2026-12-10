@@ -51,7 +51,11 @@ namespace SRACE.EditorTools
                 ReimportCharacters();
                 CharacterMaterials.SetupAll(force: true);
                 RefreshRegistry();
-                BuildPrefab();
+
+                // The prefab is tracked and does not depend on the characters:
+                // only (re)create it when it is missing.
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) == null)
+                    BuildPrefab();
                 ok = true;
             }
             catch (System.Exception ex)
