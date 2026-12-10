@@ -39,7 +39,7 @@ namespace SRACE.Environment
             );
 
         /// <summary>Height of the bottom panel reserved for the simulated world's own label.</summary>
-        public const float WorldPanelHeight = 104f;
+        public const float WorldPanelHeight = 178f;
 
         public static Rect StatusPanelRect
         {

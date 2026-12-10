@@ -595,6 +595,26 @@ namespace SRACE.Crowd
                     : $"t {CrowdTime:F0} s / {Current.duration_s:F0} s";
 
             GUILayout.Label(clock + (GroundTruthStatus != null ? " | GT: " + GroundTruthStatus : ""));
+
+            // True per-zone counts, for a viewer to compare with the
+            // "Detected (camera -> backend)" lines above. Display only.
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 0.85f, 0.4f);
+            GUILayout.Label("Ground truth (evaluation only)");
+
+            if (Started)
+            {
+                var truth = GroundTruthCounter.Count(this);
+                GUILayout.Label(GroundTruthCounter.Line(truth.byLabel, 1, 3));
+                GUILayout.Label(GroundTruthCounter.Line(truth.byLabel, 4, 6) +
+                                $"   (outside {truth.outside})");
+            }
+            else
+            {
+                GUILayout.Label("-");
+            }
+
+            GUI.color = old;
             GUILayout.Label("N Restart scenario | C Next scenario");
 
             GUILayout.EndArea();

@@ -10,7 +10,10 @@
 //
 // Counting: a seated (or settling) student counts in their seat's zone tag;
 // any other student counts in the zone containing their position. Students
-// in the corridor are "outside" and are not in any zone.
+// in the corridor are "outside" and are not in any zone (GroundTruthCounter).
+//
+// Also, for every VirtualCCTV frame (VisionFrameClock), one row keyed by
+// frame id in runs/eval/ground_truth_frames_<scenario>_<seed>_<stamp>.csv.
 
 using System;
 using System.Globalization;
@@ -33,6 +36,9 @@ namespace SRACE.Crowd
         public string CurrentFile { get; private set; }
         public int RowsWritten { get; private set; }
 
+        /// <summary>runs/eval/ground_truth_frames_*.csv of the current run (null until the first frame).</summary>
+        public string FramesFile { get; private set; }
+
         private static readonly Encoding NoBom = new UTF8Encoding(false);
 
         private CrowdScheduler scheduler;
@@ -50,17 +56,20 @@ namespace SRACE.Crowd
 
             scheduler.Restarted += OnRestarted;
             scheduler.Synced += OnSynced;
+            VisionFrameClock.FrameCaptured += OnFrameCaptured;
         }
 
         private void OnDisable()
         {
             scheduler.Restarted -= OnRestarted;
             scheduler.Synced -= OnSynced;
+            VisionFrameClock.FrameCaptured -= OnFrameCaptured;
         }
 
         private void OnRestarted()
         {
             CurrentFile = null;
+            FramesFile = null;
             fileStarted = false;
             RowsWritten = 0;
 
@@ -143,42 +152,7 @@ namespace SRACE.Crowd
 
         private string Row(int backendStep, int backendSimSeconds, float crowdTime)
         {
-            var byLabel = new int[6]; // Z1..Z6
-            int seated = 0, walking = 0, outside = 0;
-
-            float w = scheduler.Seats.width;
-            float d = scheduler.Seats.depth;
-
-            foreach (var agent in scheduler.ActiveAgents)
-            {
-                int zoneIndex;
-
-                if (agent.IsSeatedOrSettling && agent.Seat != null)
-                {
-                    zoneIndex = agent.Seat.zone_index;
-                    seated++;
-                }
-                else
-                {
-                    zoneIndex = ZoneIndexAt(agent.transform.position, w, d);
-
-                    if (zoneIndex < 0)
-                    {
-                        outside++;
-                        continue;
-                    }
-
-                    walking++;
-                }
-
-                string label = ZoneLayout.ZoneOrder[zoneIndex];
-                byLabel[label[1] - '1']++;
-            }
-
-            int total = 0;
-            foreach (int n in byLabel)
-                total += n;
-
+            var c = GroundTruthCounter.Count(scheduler);
             var inv = CultureInfo.InvariantCulture;
 
             return string.Join(",",
@@ -186,20 +160,60 @@ namespace SRACE.Crowd
                 backendSimSeconds.ToString(inv),
                 crowdTime.ToString("F1", inv),
                 DateTime.UtcNow.ToString("o", inv),
-                byLabel[0], byLabel[1], byLabel[2], byLabel[3], byLabel[4], byLabel[5],
-                total, seated, walking, outside) + "\n";
+                c.byLabel[0], c.byLabel[1], c.byLabel[2], c.byLabel[3], c.byLabel[4], c.byLabel[5],
+                c.Total, c.seated, c.walking, c.outside) + "\n";
         }
 
-        /// <summary>Backend zone index (3 rows x 2 cols, row-major) for a point, or -1 outside the room.</summary>
-        public static int ZoneIndexAt(Vector3 p, float width, float depth)
+        // ------------------------------------------------------------
+        // Per-frame ground truth: one row at the instant each VirtualCCTV
+        // frame is captured, keyed by frame id, for offline evaluation of the
+        // vision service's detections (Logs/vision_frames) against the truth.
+
+        private void OnFrameCaptured(string frameId)
         {
-            if (p.x < 0f || p.x >= width || p.z < 0f || p.z >= depth)
-                return -1;
+            if (!logGroundTruth || scheduler.FreeRunning || scheduler.Current == null || !scheduler.Started)
+                return;
 
-            int col = Mathf.Min(1, (int)(p.x / (width / 2f)));
-            int row = Mathf.Min(2, (int)(p.z / (depth / 3f)));
+            try
+            {
+                if (FramesFile == null)
+                {
+                    Directory.CreateDirectory(EvalDirectory);
 
-            return row * 2 + col;
+                    string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+                    string path = Path.Combine(EvalDirectory,
+                        $"ground_truth_frames_{scheduler.Current.name}_{scheduler.Seed}_{stamp}.csv");
+
+                    for (int i = 2; File.Exists(path); i++)
+                        path = Path.Combine(EvalDirectory,
+                            $"ground_truth_frames_{scheduler.Current.name}_{scheduler.Seed}_{stamp}_{i}.csv");
+
+                    File.WriteAllText(path,
+                        "frame_id,backend_step,crowd_t_s,utc,Z1,Z2,Z3,Z4,Z5,Z6,total,seated,walking,outside\n",
+                        NoBom);
+
+                    FramesFile = path;
+                }
+
+                var c = GroundTruthCounter.Count(scheduler);
+                var inv = CultureInfo.InvariantCulture;
+
+                File.AppendAllText(FramesFile, string.Join(",",
+                    frameId,
+                    BackendClock.Steps.ToString(inv),
+                    scheduler.CrowdTime.ToString("F1", inv),
+                    DateTime.UtcNow.ToString("o", inv),
+                    c.byLabel[0], c.byLabel[1], c.byLabel[2], c.byLabel[3], c.byLabel[4], c.byLabel[5],
+                    c.Total, c.seated, c.walking, c.outside) + "\n", NoBom);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[SRACE-v3] Per-frame ground truth write failed: " + ex.Message);
+            }
         }
+
+        /// <summary>Backend zone index for a point, or -1 outside the room (see GroundTruthCounter).</summary>
+        public static int ZoneIndexAt(Vector3 p, float width, float depth) =>
+            GroundTruthCounter.ZoneIndexAt(p, width, depth);
     }
 }

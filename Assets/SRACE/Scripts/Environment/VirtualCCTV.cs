@@ -145,16 +145,16 @@ namespace SRACE.Environment
             if (cam != null && cam.targetTexture == target)
                 cam.targetTexture = null;
 
-            DestroyObject(target);
-            DestroyObject(resolved);
-            DestroyObject(readback);
+            DestroyAsset(target);
+            DestroyAsset(resolved);
+            DestroyAsset(readback);
 
             target = null;
             resolved = null;
             readback = null;
         }
 
-        private static void DestroyObject(UnityEngine.Object o)
+        private static void DestroyAsset(UnityEngine.Object o)
         {
             if (o == null)
                 return;

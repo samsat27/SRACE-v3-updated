@@ -18,6 +18,9 @@ namespace SRACE.Core
         [Header("References")]
         public SRACEManager manager;
 
+        [Tooltip("Sends one VirtualCCTV frame to the vision service before every /step (added at runtime if missing).")]
+        public VisionLink vision;
+
         [Header("Simulation")]
         public bool pollingEnabled = true;
 
@@ -229,6 +232,12 @@ namespace SRACE.Core
             }
 
             apiBaseUrl = apiBaseUrl.TrimEnd('/');
+
+            if (vision == null)
+                vision = GetComponent<VisionLink>();
+
+            if (vision == null)
+                vision = gameObject.AddComponent<VisionLink>();
 
             Debug.Log("[SRACE-v3] API client initialized.");
             Debug.Log("[SRACE-v3] Connecting to " + apiBaseUrl);
@@ -446,6 +455,14 @@ namespace SRACE.Core
                 if (stepRequested || automaticTick)
                 {
                     stepRequested = false;
+
+                    // Sensing first: one CCTV frame -> vision service ->
+                    // (vision posts counts to the backend) -> ack. Then step,
+                    // whether or not the vision service answered.
+                    if (PresetsAllowed)
+                        vision.MarkIdle();
+                    else
+                        yield return vision.SendFrame();
 
                     yield return Request(
                         "POST", "step", null, false
@@ -911,6 +928,19 @@ namespace SRACE.Core
             GUI.color = oldColor;
         }
 
+        private static string ZoneLine(Dictionary<string, int> values, int first, int last)
+        {
+            var parts = new List<string>();
+
+            for (int n = first; n <= last; n++)
+            {
+                string id = "Z" + n;
+                parts.Add(id + " " + (values.TryGetValue(id, out int v) ? v.ToString() : "-"));
+            }
+
+            return string.Join("  |  ", parts);
+        }
+
         private void OnGUI()
         {
             // Drawn on top of PowerHUD's sidebar background.
@@ -934,6 +964,20 @@ namespace SRACE.Core
                 : new Color(1f, 0.45f, 0.45f);
 
             GUILayout.Label(GetStatusText());
+
+            if (vision != null)
+            {
+                GUI.color = Color.white;
+                string visionLine = vision.StatusLine(out Color visionColor);
+                GUI.color = visionColor;
+                GUILayout.Label(visionLine);
+
+                if (!vision.CalibrationOk)
+                {
+                    GUI.color = new Color(1f, 0.45f, 0.45f);
+                    GUILayout.Label("CCTV " + vision.CalibrationMessage);
+                }
+            }
 
             GUI.color = oldColor;
 
@@ -1053,15 +1097,28 @@ namespace SRACE.Core
 
                 GUILayout.Space(5);
 
-                GUILayout.Label("ZONE OCCUPANCY");
+                // What the controller actually received: camera detections
+                // as applied by the backend on the last /step.
+                GUILayout.Label("Detected (camera → backend)");
+
+                var detected = new Dictionary<string, int>();
+
+                foreach (var z in s.zones)
+                    detected[z.id] = z.occupancy;
+
+                GUILayout.Label(ZoneLine(detected, 1, 3));
+                GUILayout.Label(ZoneLine(detected, 4, 6));
+
+                GUILayout.Space(5);
+
+                GUILayout.Label("ZONE LIGHT / AIRFLOW");
 
                 for (int i = 0; i < s.zones.Length; i++)
                 {
                     var z = s.zones[i];
 
                     GUILayout.Label(
-                        z.id + ": " + z.occupancy +
-                        " people | " +
+                        z.id + ": " +
                         z.lux.ToString("F0") + " lx | " +
                         z.airflow_ms.ToString("F2") + " m/s"
                     );
