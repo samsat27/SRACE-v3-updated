@@ -98,3 +98,72 @@ Same frame, both models:
 
 ![stock](vision_baseline/example_regular_lecture_014_stock.jpg)
 ![best.pt](vision_baseline/example_regular_lecture_014_best.jpg)
+
+
+## Phase 5 fine-tuned model (2026-12-11 04:31, overnight.ps1)
+
+Weights: `models/yolo_sim/srace_sim/weights/best.pt` (matched against amodal GT boxes; the other columns repeat the baseline).
+
+
+Frames evaluated: **72** ({'regular_lecture': 24, 'sparse_lab': 24, 'break_and_return': 24}); persons evaluated per model: 1088. Confidence 0.25, CPU inference, students < 15 % visible are ignored.
+
+#### Decision rule (phase 5 synthetic fine-tuning)
+
+Phase 5 is needed for a configuration if ANY of these fails:
+
+- mean zone-count MAE (people per zone per frame) <= 0.5
+- worst single-zone count MAE <= 1.0
+- total-count MAE (people per frame) <= 1.0
+- relaxed recall, seated students >= 0.85
+- relaxed recall, partly occluded students (15-85 % visible) >= 0.85
+
+The live service uses the default inference size (640); 1280 rows are a supplementary check.
+
+#### Matching
+
+Why two matching rules: the CCTV hangs at the front of the room and students face it, so a seated student's visible pixels are often split in two by the desk in front of them: head and torso above the desk top, shoes below it. The ground-truth visible box (from the per-student ID mask) spans both parts, while a detector boxes the upper body, so a correct detection can fall just below IoU 0.5 (e.g. 0.48) and would be scored as one false positive plus one miss. The relaxed rule therefore also accepts a detection when at least 80 % of it lies inside an unmatched student's visible box and it covers at least 35 % of that box (after all IoU >= 0.5 matches are made, one detection per student). Strict (IoU >= 0.5 only) numbers are shown next to the relaxed ones; the containment example frames show these cases (cyan = containment match, yellow = the student's visible box).
+
+#### Results
+
+| metric | best_pt | yolov8n_stock | custom_srace_sim | best_pt_imgsz1280 | yolov8n_stock_imgsz1280 | custom_srace_sim_imgsz1280 |
+|---|---|---|---|---|---|---|
+| **Counts (what the controller sees)** | | | | | | |
+| count MAE Z1 | 3.639 | 3.917 | 0.069 | 4.097 | 2.722 | 0.069 |
+| count MAE Z2 | 2.375 | 1.750 | 0.389 | 2.542 | 1.639 | 0.389 |
+| count MAE Z3 | 2.444 | 1.667 | 0.514 | 2.444 | 0.458 | 0.514 |
+| count MAE Z4 | 3.014 | 2.792 | 0.514 | 2.792 | 2.250 | 0.514 |
+| count MAE Z5 | 1.375 | 0.431 | 0.000 | 1.375 | 0.389 | 0.000 |
+| count MAE Z6 | 1.694 | 0.083 | 0.000 | 1.694 | 0.000 | 0.000 |
+| **count MAE mean over zones** | 2.424 | 1.773 | 0.248 | 2.491 | 1.243 | 0.248 |
+| **count MAE worst zone** | 3.639 | 3.917 | 0.514 | 4.097 | 2.722 | 0.514 |
+| **count MAE total** | 14.542 | 10.417 | 1.292 | 14.750 | 7.042 | 1.292 |
+| count bias total (det - true) | -14.542 | -10.417 | -1.125 | -14.750 | -7.042 | -1.125 |
+| frames with all 6 zones exact | 0.139 | 0.153 | 0.333 | 0.153 | 0.167 | 0.333 |
+| detections mapped OUTSIDE per frame | 1.139 | 3.431 | 0.111 | 2.028 | 6.639 | 0.111 |
+| **Detection: strict (IoU >= 0.5) / relaxed (+ containment)** | | | | | | |
+| precision strict / relaxed | 0.246 / 0.308 | 0.319 / 0.638 | 0.991 / 0.991 | 0.324 / 0.536 | 0.289 / 0.653 | 0.991 / 0.991 |
+| recall strict / relaxed | 0.029 / 0.037 | 0.171 / 0.345 | 0.931 / 0.931 | 0.053 / 0.088 | 0.283 / 0.640 | 0.931 / 0.931 |
+| recall seated strict / relaxed (n) | 0.030 / 0.038 (1052) | 0.158 / 0.333 (1052) | 0.932 / 0.932 (1052) | 0.052 / 0.086 (1052) | 0.266 / 0.632 (1052) | 0.932 / 0.932 (1052) |
+| recall partly_occluded strict / relaxed (n) | 0.030 / 0.037 (1080) | 0.165 / 0.340 (1080) | 0.931 / 0.931 (1080) | 0.052 / 0.086 (1080) | 0.278 / 0.637 (1080) | 0.931 / 0.931 (1080) |
+| recall walking strict / relaxed (n) | 0.000 / 0.000 (23) | 0.696 / 0.870 (23) | 1.000 / 1.000 (23) | 0.130 / 0.217 (23) | 0.913 / 1.000 (23) | 1.000 / 1.000 (23) |
+| recall fully_visible strict / relaxed (n) | 0.000 / 0.000 (8) | 1.000 / 1.000 (8) | 1.000 / 1.000 (8) | 0.250 / 0.375 (8) | 1.000 / 1.000 (8) | 1.000 / 1.000 (8) |
+| recall outside_room strict / relaxed (n) | 0.000 / 0.000 (13) | 0.308 / 0.385 (13) | 0.692 / 0.692 (13) | 0.000 / 0.000 (13) | 0.538 / 0.615 (13) | 0.692 / 0.692 (13) |
+| containment matches | 8 | 189 | 0 | 38 | 388 | 0 |
+| **Zone assignment** | | | | | | |
+| correct zone on relaxed TP: all | 0.800 | 0.430 | 0.996 | 0.010 | 0.464 | 0.996 |
+| correct zone on relaxed TP: seated | 0.800 | 0.440 | 1.000 | 0.000 | 0.471 | 1.000 |
+| correct zone on relaxed TP: partly_occluded | 0.800 | 0.425 | 0.999 | 0.000 | 0.465 | 0.999 |
+| mean latency ms (CPU) | 81.100 | 57.500 | 152.900 | 143.800 | 140.900 | 138.400 |
+| detection matched against | visible GT boxes | visible GT boxes | amodal (full-body) GT boxes | visible GT boxes | visible GT boxes | amodal (full-body) GT boxes |
+
+#### Decision
+
+- **best_pt**: phase 5 NEEDED - fails mean zone-count MAE (people per zone per frame) = 2.424 (needs <= 0.5); worst single-zone count MAE = 3.639 (needs <= 1.0); total-count MAE (people per frame) = 14.542 (needs <= 1.0); relaxed recall, seated students = 0.038 (needs >= 0.85); relaxed recall, partly occluded students (15-85 % visible) = 0.037 (needs >= 0.85)
+- **yolov8n_stock**: phase 5 NEEDED - fails mean zone-count MAE (people per zone per frame) = 1.773 (needs <= 0.5); worst single-zone count MAE = 3.917 (needs <= 1.0); total-count MAE (people per frame) = 10.417 (needs <= 1.0); relaxed recall, seated students = 0.333 (needs >= 0.85); relaxed recall, partly occluded students (15-85 % visible) = 0.340 (needs >= 0.85)
+- **custom_srace_sim**: phase 5 NEEDED - fails total-count MAE (people per frame) = 1.292 (needs <= 1.0)
+- **best_pt_imgsz1280**: phase 5 NEEDED - fails mean zone-count MAE (people per zone per frame) = 2.491 (needs <= 0.5); worst single-zone count MAE = 4.097 (needs <= 1.0); total-count MAE (people per frame) = 14.750 (needs <= 1.0); relaxed recall, seated students = 0.086 (needs >= 0.85); relaxed recall, partly occluded students (15-85 % visible) = 0.086 (needs >= 0.85)
+- **yolov8n_stock_imgsz1280**: phase 5 NEEDED - fails mean zone-count MAE (people per zone per frame) = 1.243 (needs <= 0.5); worst single-zone count MAE = 2.722 (needs <= 1.0); total-count MAE (people per frame) = 7.042 (needs <= 1.0); relaxed recall, seated students = 0.632 (needs >= 0.85); relaxed recall, partly occluded students (15-85 % visible) = 0.637 (needs >= 0.85)
+- **custom_srace_sim_imgsz1280**: phase 5 NEEDED - fails total-count MAE (people per frame) = 1.292 (needs <= 1.0)
+
+Annotated examples: runs/eval/baseline_check/<model>/examples/ (10 frames) and <model>/containment_examples/ (3 frames).
+
